@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Nina Mapper · Walk study</title>
+<title>Nina Mapper · Office maps</title>
 <style>
 {{map.css}}
 *{box-sizing:border-box}
@@ -83,11 +83,13 @@ footer{padding-top:18px;color:#566c69;font-size:13px}
 .panel #tag{font-size:10px}.panel .legend{margin-top:8px}
 @media(max-width:740px){.panel #map{height:205px}}
 {{floor.css}}
+{{editor.css}}
 </style>
 <main>
-<header><div class="brand"><i>N</i>Nina Mapper</div><nav><button id="visitor" aria-pressed="true">Visitor route</button><button id="staff" aria-pressed="false">Walk survey</button><button id="plan" aria-pressed="false">Floor plan</button></nav></header>
+<header><div class="brand"><i>N</i>Nina Mapper</div><nav><button id="visitor" aria-pressed="true">Visitor route</button><button id="staff" aria-pressed="false">Walk survey</button><button id="plan" aria-pressed="false">Floor plan</button><button id="editor" aria-pressed="false">Map editor</button></nav></header>
 <div id="tag" class="eyebrow"></div><h1 id="title"></h1><p id="subtitle"></p>
 {{floor.html}}
+{{editor.html}}
 <div class="layout" id="classic">
 <section>
 <div id="bar"><label id="choice">Destination<select id="target"></select></label><small id="level"></small></div>
@@ -138,6 +140,8 @@ const routes = service?.routes || {{fixture}};
 {{scan.js}}
 {{reference.js}}
 {{floor.js}}
+{{level.js}}
+{{editor.js}}
 
 </script>
 <!-- WorldMap and Viewport inlined for offline use. Adapted the centre control label.

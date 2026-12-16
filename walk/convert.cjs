@@ -11,12 +11,13 @@ if(require.main===module){
     const r=JSON.parse(fs.readFileSync(input,'utf8'));
     const d=r.format==='nina.plan/1'?core.compileReference(r):core.checkFloor(r);
     const world=core.toWorldMap(d);
-    if(!world.agent)throw Error('Choose a start before exporting a MiniHack map.');
+    if(!world.agent&&!process.argv.includes('--preview'))throw Error('Choose a start before exporting a MiniHack map.');
     if(output){
       fs.mkdirSync(output,{recursive:true});
       const write=(name,value)=>fs.writeFileSync(path.join(output,name),value);
       write('floor.json',JSON.stringify(d,null,2)+'\n');
-      write('world.json',JSON.stringify(world)+'\n');
+      if(world.agent)write('world.json',JSON.stringify(world)+'\n');
+      else console.warn('Preview only. Choose a start to export world.json.');
       write('map.txt',core.asciiMap(d));
       if(process.argv.includes('--preview')){
         const html=fs.readFileSync(path.join(__dirname,'../web/mapper.html'),'utf8');

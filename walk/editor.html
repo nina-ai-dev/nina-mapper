@@ -1,0 +1,42 @@
+<div id="studio" hidden>
+  <div class="edBar">
+    <strong id="edBuilding">Office</strong>
+    <select id="edLevel" aria-label="Current level"></select>
+    <button id="edAdd" title="Add a level" aria-label="Add a level">＋</button>
+    <span class="edSpacer"></span>
+    <button id="edUndo" title="Undo (Ctrl Z)" aria-label="Undo">↶</button>
+    <button id="edRedo" title="Redo (Ctrl Shift Z)" aria-label="Redo">↷</button>
+    <button id="edPhoto" class="edAccent">Photo of the plan</button>
+    <button id="edOpen">Upload / Open</button>
+    <button id="edSave" class="primary">Download ↓</button>
+    <button id="edHelp" title="Help and shortcuts (?)" aria-label="Help">?</button>
+    <input type="file" id="edCamera" accept="image/*" capture="environment" hidden>
+    <input type="file" id="edFile" accept=".json,application/json,image/*" hidden>
+  </div>
+  <div class="edBody">
+    <aside id="edTools" aria-label="Map tools"></aside>
+    <div id="edStage"><button id="edEdit" class="pencil" aria-label="Edit map"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg><span>×</span></button>
+      <canvas id="edCanvas" tabindex="0" aria-label="Editable floor grid"></canvas>
+      <div id="edTip" role="status"></div>
+      <div class="edZoom">
+        <button id="edOut" aria-label="Zoom out">−</button><button id="edFit" title="Fit map (0)">Fit</button><button id="edIn" aria-label="Zoom in">＋</button>
+      </div>
+      <div id="edCoord"></div>
+    </div>
+    <aside id="edRight">
+      <div class="edHeading">Inspector <button id="edDeselect">Level</button></div>
+      <div id="edInspect"></div>
+      <div class="edHeading">Layers</div>
+      <div id="edLayers"></div>
+      <div id="edImages"></div>
+      <button id="edUnder">＋ Add underlay</button>
+      <input id="edImage" accept="image/*" type="file" hidden>
+    </aside>
+  </div>
+  <div class="edBar edFoot"><strong>Checks</strong><div id="edChecks"></div><span class="edSpacer"></span><span id="edScale"></span></div>
+  <dialog id="edDialog"><form id="edForm">
+    <div class="edBar"><h2 id="edDialogTitle"></h2><button type="button" aria-label="Close" id="edClose">×</button></div>
+    <div id="edFields"></div><div id="edProgress" role="status"></div>
+    <button class="primary" id="edOK">Done</button>
+  </form></dialog>
+</div>

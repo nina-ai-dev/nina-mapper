@@ -81,6 +81,34 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.issue().status_code,404)
         self.assertEqual(self.client.get('/mapper-api/routes').json['routes'],{})
 
+    def test_editor_host(self):
+        from evacuation.test_converter import MOCK
+        base='http://192.168.10.2:8791'
+        seen=[]
+        def observe(png,w,h,model):
+            seen.append((w,h,model))
+            return MOCK if len(seen)==1 else {'raw':{'spaces':[]}}
+        client=make_app(base,staff_file=self.secret,editor_lan=True,observe=observe).test_client()
+        self.assertTrue(client.get('/mapper-api/routes',base_url=base).json['editor_only'])
+        self.assertEqual(client.get('/breadcrumbs',base_url=base).status_code,403)
+        self.assertEqual(client.get('/',base_url='http://other.example').status_code,403)
+        with self.assertRaises(ValueError):
+            make_app('http://8.8.8.8',editor_lan=True)
+        def send(key='fixture.'*4,origin=base,**fields):
+            return client.post('/mapper-api/plan',base_url=base,
+                headers={'Authorization':'Bearer '+key,'Origin':origin},
+                data={**fields,'picture':(io.BytesIO(sample()),'photo.png')})
+        self.assertEqual(send('bad').status_code,403)
+        self.assertEqual(send(origin='https://other.example').status_code,403)
+        self.assertEqual(send(model='other').status_code,400)
+        self.assertFalse(seen)
+        response=send()
+        self.assertEqual(response.json['format'],'nina.floor/1')
+        self.assertNotIn(b'fixture.',response.data)
+        self.assertNotIn('raw',response.json)
+        self.assertEqual(seen[0][2],'gemini-3.8-flash')
+        self.assertEqual(send(model='gemini-3.6-flash').status_code,422)
+
     def test_extract(self):
         def send(key,w=40):
             return self.client.post('/mapper-api/extract',headers={'Authorization':'Bearer '+key},

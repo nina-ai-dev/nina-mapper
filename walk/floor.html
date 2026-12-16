@@ -1,8 +1,8 @@
 <div id="floorStudio" class="layout" hidden>
 <section>
-  <div class="row floorBar"><b id="pHeading"></b><button id="pPhoto" aria-pressed="false">Compare image</button></div>
+  <div class="row floorBar"><b id="pHeading"></b><button id="pCapture">Photo of the plan</button><button id="pPhoto" aria-pressed="false">Compare image</button><input id="pCompareFile" type="file" accept="image/*" hidden></div>
   <p id="pOrientation"></p>
-  <div id="floorMap"></div>
+  <div class="floorFrame"><div id="floorMap"></div><button id="pPencil" class="pencil" title="Edit map" aria-label="Edit map"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg></button></div>
   <div class="legend"><span><i style="background:#c9d6cb"></i>Wall</span><span><i style="background:#ffbf70"></i>Door</span><span><i style="background:#5ad5b4"></i>Proposed walk</span><span><i style="background:#4b8493"></i>Saved</span></div>
   <div id="pReadout" aria-live="polite"></div>
   <div class="row" id="pMatches"><button id="pBack">‹</button><b id="pRank"></b><button id="pForward">›</button><button id="pPin">Pin end on map</button></div>

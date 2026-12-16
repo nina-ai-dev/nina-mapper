@@ -39,7 +39,7 @@ function floorStudio(){
     d=checkFloor(draft);refreshContext();undo=[];rank=0;dirty=false;overlay=url;
     el('pName').value=d.name;el('pScale').value=d.active.scale;
     el('pTool').value='start';el('pEdit').hidden=true;
-    el('pPhoto').disabled=!url;showPhoto(false);
+    showPhoto(false);
     el('pDemo').hidden=d.source!=='sample';
     resetInput();page('Setup');render(true);
   }
@@ -209,7 +209,35 @@ function floorStudio(){
     info('Scale updated for this walk. Saved walks retain their own values.');
   };
   el('pName').onchange=()=>edit(()=>d.name=el('pName').value.trim());
-  el('pPhoto').onclick=()=>showPhoto(el('pPhoto').getAttribute('aria-pressed')!=='true');
+  // Drafts intentionally omit pixels. Reattach the original without replacing edits.
+  el('pPhoto').onclick=()=>overlay?showPhoto(el('pPhoto').getAttribute('aria-pressed')!=='true'):el('pCompareFile').click();
+  el('pCompareFile').onchange=async e=>{
+    const file=e.target.files[0],draft=d;
+    e.target.value='';
+    if(!file)return;
+    let img;
+    try{
+      if(file.size>20000000)throw Error();
+      img=await createImageBitmap(file);
+      if(d!==draft)return;
+      const turns=d.measurement?.quarter_turns??0;
+      const [w,h]=turns%2?[img.height,img.width]:[img.width,img.height];
+      const [x,y,X,Y]=d.measurement?.crop||[0,0,w,h];
+      if(![x,y,X,Y,turns].every(Number.isFinite)||x<0||y<0||X>w||Y>h||x>=X||y>=Y)throw Error();
+      const c=document.createElement('canvas'),cx=c.getContext('2d');
+      const pitch=d.measurement?.pixels_per_cell;
+      const width=pitch&&!d.extraction?d.grid[0].length*pitch:X-x;
+      const height=pitch&&!d.extraction?d.grid.length*pitch:Y-y;
+      if(!(width>0&&height>0&&width<=2*w&&height<=2*h))throw Error();
+      const k=Math.min(1,1800/Math.max(width,height));
+      c.width=Math.round(width*k);c.height=Math.round(height*k);
+      cx.scale(k,k);cx.translate(w/2-x,h/2-y);cx.rotate(turns*Math.PI/2);
+      cx.drawImage(img,-img.width/2,-img.height/2);
+      overlay=c.toDataURL();showPhoto(true);
+      info('Comparing with your picture. For manual alignment, open the pencil and use Pin ×2.');
+    }catch{info('Choose the original picture in the same orientation, up to 20 MB.')}
+    finally{img?.close()}
+  };
   function refreshContext(){
     for(const k of ['Site','Building','Floor','Up']){
       const id=k.toLowerCase(),input=el('p'+k);
@@ -455,5 +483,6 @@ function floorStudio(){
   const initial=document.getElementById('local-floor');
   if(initial || location.hash==='#plan')open();
   if(initial)loadReference(initial.textContent);
+  return {pause(){halt();el('pAccess').value=''},current:()=>({d,url:overlay})};
 }
-floorStudio();
+const floorTools=floorStudio();

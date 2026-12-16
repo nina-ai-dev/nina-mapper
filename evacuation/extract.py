@@ -34,8 +34,12 @@ def prepare(path):
     return png,im.width,im.height
 
 def request(path,version,model=vision.MODEL):
-    prompt=(ROOT/(version+'.txt')).read_text()
     png,width,height=prepare(path)
+    return observe(png,width,height,version,model)
+
+
+def observe(png,width,height,version='v2',model='gemini-3.6-flash'):
+    prompt=(ROOT/(version+'.txt')).read_text()
     raw=vision.extract(png,prompt=prompt,schema=SCHEMA,model=model)
     return dict(model=model,version=version,prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
                 input_sha256=hashlib.sha256(png).hexdigest(),width=width,height=height,raw=raw)

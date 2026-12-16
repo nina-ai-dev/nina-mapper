@@ -1,6 +1,6 @@
 # Nina Mapper for Office Worker
 
-[Open the interactive map](web/mapper.html) · [Preview in Nina](walk/card-preview.png) · [Card and phone survey instructions](walk/README.md) · [Spatial ontology](ONTOLOGY.md)
+[Surveyor editor and phone trial](walk/EDITOR.md) · [Open the interactive map](web/mapper.html) · [Preview in Nina](walk/card-preview.png) · [Card and phone survey instructions](walk/README.md) · [Spatial ontology](ONTOLOGY.md)
 
 **Office map card and optional local server.** Start by walking the paths from reception to the places visitors ask for most. Record the signs people actually see, each decision they have to make and the conditions for using each passage. Publish only the walks the office has checked. Nina can give directions while most of the building is still unmapped.
 

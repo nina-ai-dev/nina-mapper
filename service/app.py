@@ -3,6 +3,8 @@ import argparse
 import base64
 import hashlib
 import io
+import ipaddress
+import socket
 import json
 from pathlib import Path
 import secrets
@@ -14,6 +16,9 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, jsonify, request, send_file
 import qrcode
 from . import vision
+from evacuation import extract as poster
+from evacuation.convert import compile_floor
+from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'walk'))
@@ -77,10 +82,14 @@ def digest(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True).encode()).hexdigest()
 
 
-def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=vision.extract):
+def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=vision.extract, *, editor_lan=False, observe=poster.observe):
     u=urlsplit(public_base)
+    if editor_lan:
+        addr=ipaddress.IPv4Address(u.hostname)
+        if not any(addr in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','127.0.0.0/8')) or catalog:
+            raise ValueError('Choose a private LAN address for the editor trial, without a visitor catalog.')
     if not u.hostname or u.path not in ('','/') or u.query or u.fragment or u.username or u.password or not (
-            u.scheme=='https' or (u.scheme=='http' and u.hostname in ('localhost','127.0.0.1','::1'))):
+            u.scheme=='https' or (u.scheme=='http' and (editor_lan or u.hostname in ('localhost','127.0.0.1','::1')))):
         raise ValueError('Set the public HTTPS origin, or loopback HTTP for tests.')
     origin=public_base.rstrip('/')
     app=Flask(__name__,static_folder=None)
@@ -90,6 +99,8 @@ def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=
 
     @app.before_request
     def guard():
+        if editor_lan and (request.host!=u.netloc or request.endpoint not in ('routes','card','convert_plan')):
+            abort(403)
         if request.method=='POST' and request.headers.get('Origin') not in (None,origin):
             abort(403)
 
@@ -99,6 +110,8 @@ def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=
         r.headers['Referrer-Policy']='no-referrer'
         r.headers['X-Content-Type-Options']='nosniff'
         r.headers['Permissions-Policy']='accelerometer=(self), gyroscope=(self), camera=(), geolocation=()'
+        if request.endpoint=='card':
+            r.headers['Permissions-Policy']='accelerometer=(self), gyroscope=(self), camera=(self), geolocation=()'
         if request.path.startswith('/breadcrumbs'):
             r.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
         return r
@@ -110,12 +123,13 @@ def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=
 
     @app.get('/mapper-api/routes')
     def routes():
+        if editor_lan:
+            return jsonify(routes={},vision=False,editor=bool(staff_file),editor_only=True,demo=False,loopback=False)
         values,until,demo=read_catalog(catalog,int(clock()))
-        return jsonify(routes=values,expires=until,demo=demo,vision=bool(staff_file),model=vision.MODEL,
+        return jsonify(routes=values,expires=until,demo=demo,vision=bool(staff_file),editor=bool(staff_file),model=vision.MODEL,
                        loopback=u.hostname in ('localhost','127.0.0.1','::1'))
 
-    @app.post('/mapper-api/extract')
-    def detect():
+    def require_staff_photo():
         if not staff_file:
             abort(403)
         try:
@@ -128,6 +142,29 @@ def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=
             abort(403)
         if 'picture' not in request.files:
             abort(400)
+
+    @app.post('/mapper-api/plan')
+    def convert_plan():
+        require_staff_photo()
+        try:
+            png=vision.clean_image(request.files['picture'].read())
+            with Image.open(io.BytesIO(png)) as image:
+                width,height=image.size
+            model=request.form.get('model',vision.MODEL)
+            if model not in (vision.MODEL,'gemini-3.6-flash'):
+                abort(400)
+            response=observe(png,width,height,model=model)
+            if not response['raw'].get('spaces'):
+                return jsonify(error='No spaces found. Try a closer, straight-on picture.'),422
+            return jsonify(compile_floor(response))
+        except vision.VisionError as e:
+            return jsonify(error=str(e)),502
+        except (ValueError,TypeError,KeyError,AttributeError,IndexError):
+            return jsonify(error='Invalid plan or incomplete trace. Check the photo and try again.'),422
+
+    @app.post('/mapper-api/extract')
+    def detect():
+        require_staff_photo()
         try:
             w,h=int(request.form['cols']),int(request.form['rows'])
             m=float(request.form['metres']) if request.form.get('metres') else None
@@ -210,7 +247,30 @@ if __name__=='__main__':
     parser.add_argument('--origin',help='Phone-visible HTTPS origin')
     parser.add_argument('--catalog',help='Reviewed public routes JSON. Omit for sample mode.')
     parser.add_argument('--staff-file',help='Owner-only file with a separate staff access token enabling Gemini')
+    parser.add_argument('--editor-lan',nargs='?',const='auto',metavar='IP',
+                        help='Editor-only HTTP trial on a private IPv4 interface. No visitor routes.')
     args=parser.parse_args()
+    if args.editor_lan:
+        if args.catalog or args.origin:
+            parser.error('Editor LAN mode cannot serve the visitor service.')
+        host=args.editor_lan
+        if host=='auto':
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+                sock.connect(('192.0.2.1',9))  # consult the routing table without sending a packet
+                host=sock.getsockname()[0]
+        if not args.staff_file:
+            code=ROOT/'private/staff.code'
+            code.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+            if not code.exists():
+                import os
+                with os.fdopen(os.open(code,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as f:
+                    f.write(secrets.token_urlsafe(24))
+            args.staff_file=code
+        base=f'http://{host}:{args.port}'
+        app=make_app(base,staff_file=args.staff_file,editor_lan=True)
+        print(f'Editor on trusted Wi-Fi only (HTTP)  {base}/#editor\nStaff code file  {args.staff_file}',flush=True)
+        serve(app,host=host,port=args.port,threads=6,max_request_body_size=9437184)
+        sys.exit(0)
     base=args.origin or f'http://127.0.0.1:{args.port}'
     print('Mapper at',base,'(example routes)' if not args.catalog else '(reviewed routes)',flush=True)
     serve(make_app(base,args.catalog,args.staff_file),host='127.0.0.1',port=args.port,threads=6,max_request_body_size=9437184)

@@ -10,7 +10,7 @@ The [reusable prompt](prompt.txt) works with a photo alone. For an assistant wit
 
 ## Import and annotate
 
-Open [Mapper](../web/mapper.html#plan) and choose **Floor plan**. Expand **Paste a floor reference from ChatGPT**. The copy button supplies the same prompt as this checkout. Send it with the picture only if the picture can be shared with that service. Paste the JSON and press **Use reference**. The paste workflow is local. To extract a picture inside the hosted card, use the [Gemini service instructions](../service/README.md). Only **Send crop to Gemini** uploads a plan.
+Open [Mapper](../web/mapper.html#plan) and choose **Floor plan**. Expand **Paste a floor reference from ChatGPT**. The copy button supplies the same prompt as this checkout. Send it with the picture only if the picture can be shared with that service. Paste the JSON and press **Use reference**. The paste workflow is local. To extract a picture inside the hosted card, use the [Gemini service instructions](../service/README.md). In this panel, **Send crop to Gemini** uploads the crop. The [surveyor editor](EDITOR.md) also offers **Convert on host** for a full picture.
 
 1. Check the printed dimensions, orientation, site, building and floor. These fields are descriptive until a steward binds them to stable IDs. Set the start just inside the entrance.
 2. Select **Place or edit label** and tap the grid, or click a name below it. Enter the name and a landmark, then **Update label**. An empty name removes that label. Use wall, door and unknown tools to fix the drawing. Pan and zoom for narrow openings. Undo reverses the latest plan edits. A saved walk prevents wall edits across it until the walk is removed.
@@ -27,7 +27,7 @@ node walk/convert.cjs example/evacuation/plan.json private/evacuation --preview
 node walk/test_floor.cjs
 ```
 
-Open `private/evacuation/preview.html` in a browser. The generated preview embeds the draft, so keep it with the same audience as the plan. The main plugin page only embeds a synthetic example. For a raw `nina.floor/1` file the CLI performs the same validation before export. The source [compiler](reference.js) and [validator](floor-core.js) are shared with the browser.
+Open `private/evacuation/preview.html` in a browser. Regenerate older previews to pick up the pencil. A draft with no start can use `--preview` and skips writing world.json. Use an empty output folder to avoid confusing an older world export with this draft. **Compare image** lets you reattach the original picture. The generated preview embeds the draft, so keep it with the same audience as the plan. The main plugin page only embeds a synthetic example. For a raw `nina.floor/1` file the CLI performs the same validation before export. The source [compiler](reference.js) and [validator](floor-core.js) are shared with the browser.
 
 ## Local conversion from a photograph
 

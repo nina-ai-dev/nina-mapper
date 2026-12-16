@@ -1,0 +1,672 @@
+// Offline staff editor. Images stay in memory and never enter a map or an event.
+function mapEditor(E){
+  const $=id=>el('ed'+id), canvas=$('Canvas'),ctx=canvas.getContext('2d');
+  const tools=[
+    ['select','Select / move','V','M4 3l15 10-7 1-3 7z'],
+    ['pan','Pan / zoom','H','M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3M9 19l3 3 3-3M19 9l3 3-3 3'],
+    ['wall','Wall','W','M2 5h20v14H2zM2 12h20M8 5v7m8 0v7'],
+    ['space','Space','S','M3 3h18v13h-6v5H3zM7 7h10v5h-6v5H7z'],
+    ['gate','Door / gate','D','M3 21h18M6 21V3h12v18M14 12h1'],
+    ['passage','Passage','P','M3 8h18l-4-4M21 16H3l4 4'],
+    ['exit','Exit point','X','M11 3H4v18h7M9 12h12l-4-4m4 4-4 4'],
+    ['link','Vertical link','U','M2 20h6v-6h6V8h7M4 10l6-6H5m5 0v5'],
+    ['mark','Landmark','M','M12 22S4 15 4 10a8 8 0 1 1 16 0c0 5-8 12-8 12M9 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0'],
+    ['label','Label','T','M4 7V4h16v3M12 4v16M8 20h8'],
+    ['erase','Eraser','E','M3 14 14 3l7 7-10 10H9zM8 9l7 7M10 20h11'],
+    ['scale','Measure','R','M2 15 15 2l7 7L9 22zM6 11l3 3m1-7 3 3m1-7 3 3']
+  ];
+  const tips={
+    select:'Select an item or drag to move it. Scroll to zoom.',pan:'Drag to pan. Scroll to zoom around the pointer.',
+    wall:'Paint walls. Hold Shift to clear to floor.',space:'Drag a rectangle to name a space.',
+    gate:'Choose a cell on a wall or space boundary.',passage:'Choose the start and end cells of a passage.',
+    exit:'Place an exit point on the grid.',link:'Choose the first landing on this level.',
+    mark:'Place a landmark, checkpoint or meeting point.',label:'Click the grid to add a text label.',
+    erase:'Click an item to remove it. Drag to erase grid cells.',scale:'Pick two points with a known distance between them.'
+  };
+  let history=new E.History(E.sample()),level=0,selectedId=null,tool='select',action='',first=null,drag=null;
+  let panX=0,panY=0,z=20,dirty=false,hover=null,focus=null,alignment=null,linkStart=null;
+  let mode='box',both=false,wall='|',opacity=.68,opened=false;
+  const images=new Map(),layers={Grid:true,Spaces:true,Walls:true,Doors:true,Passages:true,Marks:true,Labels:true,Photos:true};
+  const m=()=>history.map,floor=()=>m().levels[level],data=()=>m().editor.floors[level];
+  const size=()=>[floor().rows[0].length,floor().rows.length];
+  const sc=([x,y])=>[panX+x*z,panY+y*z],center=([x,y])=>sc([x+.5,y+.5]);
+  const xy=([x,y])=>[(x-panX)/z,(y-panY)/z];
+  const inside=p=>E.point(m(),level,p);
+  const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  const input=(key,title,val='',attrs='')=>`<label>${title}<input id="ed${key}" value="${esc(val)}" maxlength="80" ${attrs}></label>`;
+  const opt=(key,title,options,value)=>`<label>${title}<select id="ed${key}">${options.map(o=>{
+    const [v,s]=Array.isArray(o)?o:[o,o.replaceAll('_',' ')];
+    return `<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(s)}</option>`;
+  }).join('')}</select></label>`;
+  const button=(key,title,cls='')=>`<button type="button" class="${cls}" id="ed${key}">${title}</button>`;
+  const setTip=(text=tips[tool],error=false)=>{$('Tip').textContent=text;$('Tip').classList.toggle('error',error)};
+  const fail=e=>setTip(e.message||'Cannot open this file.',true);
+  const label=t=>E.zone(m(),t.id)?.name||t.name||E.meta(m(),t.id).name||t.kind||t.id;
+  const title=l=>E.zone(m(),m().levels[l].storey).name||m().levels[l].storey;
+  const current=()=>E.item(m(),selectedId);
+  const palette=['#3d9d90','#8795d9','#d49848','#489ec2','#ac80bb','#60a66f'];
+  function fit(){
+    const [w,h]=size(),W=canvas.clientWidth,H=canvas.clientHeight;
+    if(!W||!H)return;
+    z=Math.max(.2,Math.min((W-32)/w,(H-106)/h,70));
+    panX=(W-z*w)/2;panY=(H-z*h)/2;draw();
+  }
+  function zoom(factor,p=[canvas.clientWidth/2,canvas.clientHeight/2]){
+    const [x,y]=xy(p);z=Math.max(.2,Math.min(140,z*factor));panX=p[0]-x*z;panY=p[1]-y*z;draw();
+  }
+  function line(a,b,color,width=1,dashed=false){
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dashed?[5,4]:[]);
+    ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();ctx.setLineDash([]);
+  }
+  function dot([x,y],r,fill,stroke='#fff',dash=false){
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();
+    ctx.strokeStyle=stroke;ctx.lineWidth=1.6;ctx.setLineDash(dash?[3,2]:[]);ctx.stroke();ctx.setLineDash([]);
+  }
+  function arrow(a,b,color,bothWays,low){
+    line(a,b,color,2.4,low);
+    for(const [p,q] of bothWays?[[a,b],[b,a]]:[[a,b]]){
+      const theta=Math.atan2(q[1]-p[1],q[0]-p[0]);
+      for(const angle of [theta+.5,theta-.5])line(q,[q[0]-8*Math.cos(angle),q[1]-8*Math.sin(angle)],color,2.5);
+    }
+  }
+  function textAt([x,y],s,color='#173e4c',bg='#ffffffee',max=144){
+    ctx.font='600 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+    let value=String(s).slice(0,50);
+    while(value.length>2&&ctx.measureText(value).width>max)value=value.slice(0,-2)+'…';
+    const w=ctx.measureText(value).width+11;
+    ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect(x-w/2,y-10,w,20,5);ctx.fill();ctx.fillStyle=color;ctx.fillText(value,x,y);
+  }
+  function picture(img,matrix,alpha){
+    ctx.save();ctx.globalAlpha=alpha;ctx.translate(panX,panY);ctx.scale(z,z);ctx.transform(...matrix);
+    ctx.drawImage(img,0,0);ctx.restore();
+  }
+  function draw(){
+    const W=canvas.clientWidth,H=canvas.clientHeight,ratio=Math.min(2,window.devicePixelRatio||1);
+    if(!W||!H)return;
+    if(canvas.width!==Math.round(W*ratio)||canvas.height!==Math.round(H*ratio)){
+      canvas.width=Math.round(W*ratio);canvas.height=Math.round(H*ratio);
+    }
+    ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H);
+    const [w,h]=size(),list=E.atLevel(m(),level);
+    const low=t=>E.meta(m(),t.id).trust<.7;
+    const active=t=>selectedId===t.id;
+    ctx.fillStyle='#fff';ctx.shadowColor='#809ca040';ctx.shadowBlur=14;ctx.fillRect(panX,panY,w*z,h*z);ctx.shadowBlur=0;
+    if(alignment?.phase==='image'){
+      const {img,frame:[x,y,k],src}=alignment;
+      ctx.fillStyle='#e7edee';ctx.fillRect(0,0,W,H);ctx.drawImage(img,x,y,img.width*k,img.height*k);
+      src.forEach(([u,v])=>dot([u*k+x,v*k+y],6,'#cf523a'));return;
+    }
+    if(layers.Photos)for(const record of data().images){
+      const img=images.get(record.key);
+      if(img)picture(img,record.matrix,record.opacity);
+    }
+    const showPicture=layers.Photos&&data().images.some(i=>images.has(i.key));
+    const spaces=list.filter(t=>t.cells);
+    const cellLow=p=>(data().sources[p]||data().source)==='plan';
+    floor().rows.forEach((row,y)=>[...row].forEach((c,x)=>{
+      const [u,v]=sc([x,y]);
+      if(u>W||v>H||u+z<0||v+z<0)return;
+      if('|-'.includes(c)&&layers.Walls){
+        ctx.fillStyle='#324a57';ctx.fillRect(u,v,z+.3,z+.3);
+        if(cellLow([x,y]))line([u,v+z/2],[u+z,v+z/2],'#fff4bf',1.5,true);
+      }else if(E.free(c)){
+        ctx.fillStyle=showPicture?'#9ccbd22e':'#f0f6f7';ctx.fillRect(u,v,z+.3,z+.3);
+      }
+    }));
+    if(layers.Spaces)spaces.forEach((s,i)=>{
+      const own=new Set(s.cells.map(String)),selected=active(s);
+      const color=selected?'#007761':palette[i%palette.length];
+      ctx.fillStyle=color+(selected?'54':showPicture?'33':'40');
+      for(const [x,y] of s.cells){
+        const [u,v]=sc([x,y]);ctx.fillRect(u,v,z+.2,z+.2);
+        const pts=[[u,v],[u+z,v],[u+z,v+z],[u,v+z]];
+        E.near([x,y]).forEach((p,k)=>{if(!own.has(String(p)))line(pts[k],pts[(k+1)%4],color,selected?2.8:1.55,low(s))});
+      }
+    });
+    if(layers.Grid&&z>4){
+      for(let x=0;x<=w;x++)line(sc([x,0]),sc([x,h]),'#26485721');
+      for(let y=0;y<=h;y++)line(sc([0,y]),sc([w,y]),'#26485721');
+    }
+    if(layers.Labels&&layers.Spaces)for(const s of spaces){
+      if(!s.cells.length)continue;
+      const avg=[0,1].map(i=>s.cells.reduce((a,p)=>a+p[i],0)/s.cells.length);
+      const mid=s.cells.reduce((a,b)=>E.len(E.minus(a,avg))<E.len(E.minus(b,avg))?a:b);
+      const available=Math.sqrt(s.cells.length)*z;
+      if(!active(s)&&available<28)continue;
+      textAt(center(mid),label(s),active(s)?'white':'#1c4146',active(s)?'#006d60':'#ffffffdf',active(s)?160:Math.max(28,available));
+    }
+    if(layers.Passages)for(const t of list.filter(t=>t.to)){
+      arrow(center(t.at),center(t.to),active(t)?'#042dd1':'#08688e',t.both,low(t));
+    }
+    for(const t of list.filter(t=>!t.cells&&!t.to)){
+      const gate=m().gates.includes(t);
+      if(!(gate?layers.Doors:layers.Marks))continue;
+      const p=E.loc(t,level),[x,y]=center(p),r=Math.max(5,Math.min(z*.42,11));
+      if(active(t))dot([x,y],r+6,'#a8e8d7','#006354');
+      if(gate){
+        ctx.fillStyle=t.open?'#ffd88a':'#ffe2c7';ctx.fillRect(x-r,y-r,2*r,2*r);
+        ctx.strokeStyle='#a3530c';ctx.lineWidth=1.8;ctx.setLineDash(low(t)?[3,2]:[]);
+        ctx.strokeRect(x-r,y-r,2*r,2*r);ctx.setLineDash([]);
+        if(t.way)arrow([x-t.way[0]*r,y-t.way[1]*r],[x+t.way[0]*r,y+t.way[1]*r],'#974710',false,false);
+        else line([x-r*.55,y],[x+r*.55,y],'#a3530c',2);
+      }else{
+        const color=t.a?'#623692':t.kind==='exit_point'?'#11705e':'#194a65';
+        if(!E.meta(m(),t.id).label){
+          dot([x,y],r,color,low(t)?'#ffb342':'#fff',low(t));
+          ctx.fillStyle='white';ctx.font='bold '+Math.max(9,r*1.35)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.fillText(t.a?'↕':t.kind==='exit_point'?'↗':'•',x,y);
+        }
+        if(layers.Labels&&(z>=10||active(t)))textAt([x,y-(E.meta(m(),t.id).label?0:r+12)],t.b?.level===level?E.meta(m(),t.id).landing||label(t):label(t),'white',color);
+      }
+    }
+    if(focus)dot(center(focus),Math.max(10,z*.72),'#f4af322b','#db7510');
+    if(first)dot(center(first),6,'#007965');
+    if(first&&hover&&inside(hover))line(center(first),center(hover),'#12675e',2,true);
+    if(drag?.cells){
+      ctx.fillStyle='#046dd653';
+      for(const p of drag.cells)ctx.fillRect(...sc(p),z,z);
+    }
+    if(alignment)for(const p of alignment.dst)dot(sc(p),6,'#cb4733');
+  }
+
+  const dialog=$('Dialog');
+  let submitDialog,cancelJob;
+  function form(title,fields,ok,fn){
+    $('DialogTitle').textContent=title;$('Fields').innerHTML=fields;$('OK').textContent=ok;
+    $('OK').disabled=false;$('Progress').textContent='';submitDialog=fn;
+    if(!dialog.open)dialog.showModal();
+  }
+  $('Close').onclick=()=>dialog.close();
+  dialog.onclose=()=>{cancelJob?.();cancelJob=null;$('Fields').replaceChildren()};
+  $('Form').onsubmit=async e=>{
+    e.preventDefault();
+    try{if(await submitDialog?.()!==false)dialog.close()}
+    catch(err){$('Progress').textContent=err.message;$('OK').disabled=false}
+  };
+  function edit(fn){
+    const id=history.change(fn);
+    if(typeof id==='string')selectedId=id;
+    dirty=true;focus=null;refresh();
+  }
+  function choose(name,id=selectedId){
+    first=null;drag=null;focus=null;linkStart=null;alignment=null;action='';tool=name;selectedId=id;
+    if(tool==='space')mode='box';
+    for(const b of $('Tools').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.tool===name));
+    canvas.style.cursor=name==='pan'?'grab':name==='select'?'default':'crosshair';
+    setTip();refresh();
+  }
+  function undo(redo=false){
+    history.undo(redo);dirty=true;level=Math.min(level,m().levels.length-1);
+    choose('select',null);fit();setTip(redo?'Edit restored.':'Edit undone.');
+  }
+  function inspect(){
+    const t=current()||E.zone(m(),floor().storey),id=t.id,attr=E.meta(m(),id);
+    const isSpace=!!t.cells,isFloor=t.class==='storey',isGate=m().gates.includes(t),isMark=m().marks.includes(t);
+    const managed=isSpace||isFloor||isGate||t.a;
+    const cls=isGate?'zone_interface':t.a?'vertical_link':t.to?'passage':isMark?t.kind:E.zone(m(),id)?.class;
+    let html='';
+    const toolOption=(key,name,values,value,fn)=>{
+      html+=opt(key,name,values,value);
+      queueMicrotask(()=>{if($(key))$(key).onchange=e=>fn(e.target.value)});
+    };
+    if(tool==='wall')toolOption('Brush','Paint',[['|','Wall'],['.','Clear to floor']],wall,v=>wall=v);
+    if(tool==='passage')toolOption('Flow','Draw new passage',[[0,'One way'],[1,'Two ways']],+both,v=>both=v==='1');
+    if(tool==='space')toolOption('Paint','Space tool',[['box','New rectangle'],['brush','Paint new space'],...(isSpace?[['add','Extend selected space']]:[])],mode,v=>{mode=v;setTip('Drag over cells to paint the space.')});
+    html+=`<b>${esc(label(t))}</b><div class="edTrust ${attr.trust<.7?'low':''}">${esc(attr.source||'map')} · ${Number(attr.trust??1).toFixed(2)} trust ${attr.trust<.7?' · check':''}</div>`;
+    html+=isMark||isSpace||t.a?opt('Class','Class',isMark?E.markTypes:isSpace?E.spaceTypes:['lift','stair'],t.a?t.kind:cls):`<div class="edEmpty">Class · ${esc(cls)}</div>`;
+    html+=input('Name','Name',label(t));
+    if(isMark)html+=input('Cue','Orientation cue',attr.cue);
+    if(isFloor&&data().scaleHint)html+=button('UseScale','Convert '+data().scaleHint+' m cells to 1 m');
+    if(isFloor){
+      const building=m().zones.find(z=>z.class==='building');
+      if(building)html+=input('SiteName','Building',building.name)+input('Site','Site',E.zone(m(),building.part_of)?.name);
+      html+=input('Up','Top of map faces',data().up);
+    }
+    if(isFloor||isSpace)html+=input('Team','Team responsible',m().holds.filter(h=>h.zone===id&&!h.until).map(h=>h.unit).join(', '),'placeholder="Team name"');
+    if(t.a)html+=input('Landing','Second landing · '+esc(title(t.b.level)),attr.landing||'')+
+      input('Seconds','Seconds each way',t.seconds,'type="number" min="0"')+button('Other','Go to other landing ↗');
+    if(isGate)html+=opt('Open','Gate',[['open','Open'],['closed','Closed']],t.open?'open':'closed')+
+      opt('Way','Direction',[['','Both ways'],['1,0','Right →'],['-1,0','Left ←'],['0,-1','Up ↑'],['0,1','Down ↓']],String(t.way||''));
+    if(t.to)html+=opt('Dir','Direction',[[0,'One way'],[1,'Two ways']],+t.both)+button('Reverse','Reverse direction')+
+      '<div class="edEmpty">Arrows stay in the editor. Gate direction controls movement on the grid.</div>';
+    if(managed){
+      html+=opt('Access','Step-free',[['','Unknown'],['yes','Yes'],['no','No']],attr.step_free==null?'':attr.step_free?'yes':'no');
+      html+=input('Audience','Open to · audiences',(attr.open_to||[]).join(', '),'placeholder="visitor, employee"');
+    }
+    html+=button('Apply','Apply changes','primary');
+    if(isSpace)html+='<div class="edPair">'+button('Join','Join')+button('Split','Split')+'</div>';
+    if(!isFloor)html+=button('Delete','Remove item','edDanger');
+    if(isFloor)html+=`<div class="edEmpty">${size().join(' × ')} cells · ${data().scaled?'1 m grid':'Scale needed'}<br>${m().spaces.filter(s=>s.level===level).length} spaces · ${m().gates.filter(g=>g.level===level).length} gates</div>`;
+    $('Inspect').innerHTML=html;
+    if($('UseScale'))$('UseScale').onclick=()=>{
+      try{edit(map=>E.scale(map,level,data().scaleHint));fit();setTip('Grid rescaled. Inspect narrow rooms and doors.')}
+      catch(err){fail(err)}
+    };
+    $('Apply').onclick=()=>{try{
+      edit(map=>{
+        const target=E.item(map,id),name=$('Name').value.trim(),extra={name};
+        if(!name)throw Error('Give the item a name.');
+        if(isSpace||isFloor){
+          const z=E.zone(map,id);z.name=name;
+          if(isSpace){
+            z.class=$('Class').value;
+            for(const p of target.cells)if(['.','#'].includes(E.cell(map,level,p)))E.write(map,level,p,z.class==='hallway'?'#':'.');
+          }else{
+            const building=map.zones.find(z=>z.class==='building');
+            if(building){
+              building.name=$('SiteName').value.trim();
+              E.setSite(map,$('Site').value.trim());
+            }
+            map.editor.floors[level].up=$('Up').value.trim();
+          }
+          map.holds=map.holds.filter(h=>h.zone!==id||h.until);
+          for(const unit of new Set($('Team').value.split(',').map(s=>s.trim()).filter(Boolean)))map.holds.push({unit,zone:id,from:0,until:0});
+        }
+        if(isMark){extra.cue=$('Cue').value.trim();target.name=name;target.kind=$('Class').value}
+        if(isGate){
+          target.open=$('Open').value==='open';extra.closed=!target.open;
+          target.way=$('Way').value?$('Way').value.split(',').map(Number):null;
+        }
+        if(target.a){
+          extra.landing=$('Landing').value.trim();
+          if(!extra.landing)throw Error('Enter the second landing name.');
+          target.seconds=Number($('Seconds').value);target.kind=$('Class').value;
+        }
+        if(t.to){target.both=$('Dir').value==='1';E.trace(map,target)}
+        if(managed){
+          extra.step_free=$('Access').value===''?null:$('Access').value==='yes';
+          if(isGate||target.a){
+            if(target.kind==='stair')extra.step_free=false;
+            target.step_free=extra.step_free===true;
+          }
+          const values=$('Audience').value.split(',').map(s=>s.trim()).filter(Boolean);
+          if(values.length||attr.open_to)extra.open_to=values;
+        }
+        E.stamp(map,id,extra);
+      });
+      setTip('Changes applied · staff edit');
+    }catch(err){fail(err)}};
+    if(t.a)$('Other').onclick=()=>{const end=t.a.level===level?t.b:t.a;level=end.level;choose('select',id);fit();focus=end.at;draw()};
+    if(t.to)$('Reverse').onclick=()=>{try{edit(map=>{
+      const a=E.item(map,id);[a.at,a.to]=[a.to,a.at];E.trace(map,a);E.stamp(map,id);
+    })}catch(err){fail(err)}};
+    if(isSpace){
+      $('Join').onclick=()=>{choose('select',id);action='join';setTip('Click another space to merge into this one. Current name and settings win.')};
+      $('Split').onclick=()=>{choose('select',id);action='split';setTip('Drag a rectangle around the part to separate.')};
+    }
+    if(!isFloor)$('Delete').onclick=()=>remove(id);
+  }
+  function remove(id){
+    if(!id)return;
+    try{edit(map=>E.drop(map,id));choose('select',null)}catch(err){fail(err)}
+  }
+  function refresh(){
+    if(!E.atLevel(m(),level).some(t=>t.id===selectedId))selectedId=null;
+    $('Level').replaceChildren(...m().levels.map((a,i)=>new Option(title(i),i)));
+    $('Level').value=level;$('Building').textContent=m().zones.find(z=>z.class==='building')?.name||'Map editor';
+    $('Undo').disabled=!history.past.length;$('Redo').disabled=!history.future.length;
+    $('Scale').textContent=data().scaled?'1 cell = 1 m':data().scaleHint?data().scaleHint+' m per source cell':'Unscaled grid';
+    const checks=E.checks(m(),level);
+    $('Checks').replaceChildren();
+    for(const [key,name] of Object.entries({rooms:'No door',free:'Unassigned cells',passages:'Passages to check',scale:data().scaleHint?'Convert to 1 m':'Missing scale'})){
+      const arr=checks[key],b=document.createElement('button');let n=0;
+      b.textContent=arr.length+'  '+name;b.disabled=!arr.length;b.dataset.check=key;
+      b.onclick=()=>{
+        if(key==='scale'){choose(data().scaleHint?'select':'scale',null);return}
+        const issue=arr[n%arr.length];focus=issue.at;selectedId=issue.id||null;inspect();
+        z=Math.max(z,26);panX=canvas.clientWidth/2-(focus[0]+.5)*z;panY=canvas.clientHeight/2-(focus[1]+.5)*z;
+        setTip((issue.reason||name)+' · '+(n%arr.length+1)+' of '+arr.length+' · click again for next');n++;draw();
+      };
+      $('Checks').append(b);
+    }
+    inspect();imagePanel();draw();
+  }
+  function imagePanel(){
+    $('Images').replaceChildren();
+    data().images.forEach((r,i)=>{
+      const row=document.createElement('div'),loaded=images.has(r.key);
+      row.innerHTML=`<label>Plan ${i+1} · ${loaded?'opacity':'reload picture'}<input type="range" min="0" max="100" value="${Math.round(r.opacity*100)}"></label>`+
+        button('Reload'+i,loaded?'Replace':'Reload')+' '+(loaded?button('Pin'+i,'Pin ×2'):'')+' '+button('Remove'+i,'Remove');
+      $('Images').append(row);
+      row.querySelector('input').oninput=e=>{r.opacity=Number(e.target.value)/100;dirty=true;draw()};
+      $('Reload'+i).onclick=()=>pickImage(i);
+      if(loaded)$('Pin'+i).onclick=()=>align(i,images.get(r.key));
+      $('Remove'+i).onclick=()=>edit(map=>{map.editor.floors[level].images.splice(i,1)});
+    });
+    $('Under').disabled=data().images.length>=8;
+    $('Under').textContent=data().images.length?'＋ Overlay photo':'＋ Add underlay';
+  }
+  function align(i,img){
+    choose('select',null);
+    alignment={i,img,phase:'map',dst:[],src:[]};
+    setTip('Pin 1 of 2 · choose a point on the current map. Esc cancels.');
+  }
+  function pin(pos){
+    const a=alignment;
+    if(a.phase==='map'){
+      a.dst.push(xy(pos));
+      if(a.dst.length===2){
+        const k=Math.min((canvas.clientWidth-24)/a.img.width,(canvas.clientHeight-94)/a.img.height);
+        a.frame=[(canvas.clientWidth-k*a.img.width)/2,(canvas.clientHeight-k*a.img.height)/2,k];a.phase='image';
+      }
+    }else{
+      const [x,y,k]=a.frame;
+      a.src.push([(pos[0]-x)/k,(pos[1]-y)/k]);
+      if(a.src.length===2){
+        alignment=null;
+        const matrix=E.register(a.src,a.dst);
+        attach(a.img,a.i,matrix);setTip('Aligned using the two pins. Adjust opacity to compare.');return;
+      }
+    }
+    setTip(a.phase==='map'?'Pin 2 of 2 · choose a second map point.':'Photo · click matching point '+(a.src.length+1)+' of 2.');
+    draw();
+  }
+  function attach(img,i,matrix){
+    const key='image-'+(++imageID);
+    images.set(key,img);
+    edit(map=>{
+      const f=map.editor.floors[level];
+      f.images[i]={key,matrix,opacity:i ? .47 : opacity};
+    });
+  }
+  function underlay(img,i){
+    if(i===undefined)i=data().images.length;
+    if(i>0&&!data().images[i]){align(i,img);return}
+    const [w,h]=size(),old=data().images[i];
+    attach(img,i,old?.matrix||[w/img.width,0,0,h/img.height,0,0]);
+  }
+  let imageID=Date.now(),replaceIndex;
+  function pickImage(i){replaceIndex=i;$('Image').click()}
+  $('Under').onclick=()=>pickImage(undefined);
+  for(const name of Object.keys(layers)){
+    const label=document.createElement('label'),c=document.createElement('input');
+    c.type='checkbox';c.checked=true;c.onchange=()=>{layers[name]=c.checked;draw()};
+    label.append(c,name);$('Layers').append(label);
+  }
+
+  const local=(event)=>{
+    const r=canvas.getBoundingClientRect();return [event.clientX-r.left,event.clientY-r.top];
+  };
+  function hit(p){
+    const items=E.atLevel(m(),level);
+    return items.find(t=>!t.cells&&!t.to&&E.eq(E.loc(t,level),p)&&(m().gates.includes(t)?layers.Doors:layers.Marks))||
+      items.find(t=>layers.Passages&&t.to&&E.line(t.at,t.to).some(q=>E.eq(q,p)))||
+      items.find(t=>layers.Spaces&&t.cells?.some(q=>E.eq(q,p)));
+  }
+  function gestureCells(d,end){
+    if(action==='split'||tool==='space'&&mode==='box')return E.box(d.start,end);
+    return [...new Map([...d.cells,...E.line(d.end,end)].map(q=>[String(q),q])).values()];
+  }
+  canvas.onpointerdown=e=>{
+    if(drag||e.button===2)return;
+    const pos=local(e),p=xy(pos).map(Math.floor);
+    if(alignment){try{pin(pos)}catch(err){fail(err)}return}
+    const pan=plain||tool==='pan'||e.button===1||e.altKey;
+    if(!pan&&!inside(p))return;
+    canvas.setPointerCapture(e.pointerId);
+    drag={pos,start:p,end:p,pan,x:panX,y:panY,shift:e.shiftKey,hit:pan?null:hit(p),cells:[p]};
+    focus=null;
+  };
+  canvas.onpointermove=e=>{
+    const pos=local(e),p=xy(pos).map(Math.floor);hover=p;
+    $('Coord').textContent=inside(p)?'x '+p[0]+'   y '+p[1]:'Grid '+size().join(' × ');
+    if(drag?.pan){panX=drag.x+pos[0]-drag.pos[0];panY=drag.y+pos[1]-drag.pos[1]}
+    else if(drag&&inside(p)){
+      drag.cells=gestureCells(drag,p);drag.end=p;
+    }
+    if(drag||first)draw();
+  };
+  canvas.onpointercancel=()=>{drag=null;draw()};
+  canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1.15:1/1.15,local(e))};
+  canvas.onpointerup=e=>{
+    const d=drag;drag=null;
+    if(!d||d.pan)return;
+    const p=d.end,moved=!E.eq(p,d.start);
+    try{
+      if(action==='join'){
+        const other=E.owners(m(),level).get(String(p));
+        edit(map=>E.join(map,selectedId,other));choose('select');
+      }else if(action==='split'){
+        form('Split space',input('NewName','New space name','New room','required'),'Split',()=>{
+          edit(map=>E.split(map,selectedId,d.cells,$('NewName').value));choose('select')
+        });
+      }else if(tool==='select'){
+        selectedId=d.hit?.id||null;
+        if(moved&&selectedId)edit(map=>E.move(map,selectedId,level,E.minus(p,d.start)));
+        refresh();
+      }else if(tool==='wall')edit(map=>E.paint(map,level,d.cells,d.shift?'.':wall));
+      else if(tool==='erase'){
+        if(!moved&&d.hit)remove(d.hit.id);
+        else edit(map=>E.paint(map,level,d.cells,' '));
+      }else if(tool==='space'){
+        if(mode==='add'&&current()?.cells)edit(map=>E.space(map,level,d.cells,'','room',selectedId));
+        else form('Name this space',input('NewName','Space name','','required')+opt('NewType','Class',E.spaceTypes,'room'),'Create space',()=>{
+          edit(map=>E.space(map,level,d.cells,$('NewName').value.trim(),$('NewType').value));
+          choose('select');
+        });
+      }else if(tool==='gate')edit(map=>E.gate(map,level,p));
+      else if(['mark','exit','label'].includes(tool)){
+        const kind=tool==='exit'?'exit_point':'landmark';
+        form(tool==='label'?'Add label':tool==='exit'?'Add exit':'Add landmark',input('NewName','Name',tool==='exit'?'Exit':'','required')+
+          (tool==='mark'?opt('NewType','Class',E.markTypes,kind):''),'Add',()=>{
+          edit(map=>E.mark(map,level,p,$('NewName').value,$('NewType')?.value||kind,E.staff,tool==='label'));
+          choose('select');
+        });
+      }else if(tool==='link'){
+        if(linkStart){
+          const a=linkStart;
+          edit(map=>E.link(map,a.end,{level,at:p},a.kind,a.name,a.landing,a.seconds));
+          choose('select');
+        }else{
+          const levels=m().levels.flatMap((f,i)=>i===level?[]:[[i,title(i)]]);
+          if(!levels.length)throw Error('Use + beside the floor name to add another level first.');
+          form('Connect two levels',opt('Kind','Connection',['stair','lift'],'stair')+
+            input('NewName','Landing on '+esc(title(level)),'','required')+opt('Dest','Other level',levels,levels[0][0])+
+            input('NewLanding','Name of other landing','','required')+input('Travel','Seconds each way',20,'type="number" min="0" required'),
+            'Choose other landing',()=>{
+              linkStart={end:{level,at:p},kind:$('Kind').value,name:$('NewName').value,landing:$('NewLanding').value,seconds:Number($('Travel').value)};
+              level=Number($('Dest').value);refresh();fit();focus=p;draw();setTip('Place '+linkStart.landing+' on '+title(level)+'.');
+            });
+        }
+      }else if(tool==='passage'||tool==='scale'){
+        if(moved&&!first)first=d.start;
+        if(!first){first=p;setTip('Choose the second point. Esc cancels.')}
+        else{
+          const a=first;first=null;
+          const distance=E.len(E.minus(p,a));
+          if(!distance)throw Error('Pick two different cells.');
+          if(tool==='passage'){
+            edit(map=>E.passage(map,level,a,p,both));setTip(both?'Two-way path drawn.':'One-way stroke drawn. Check its gate direction.');
+          }else{
+            form('Set the grid scale',`<p>${distance.toFixed(2)} cells · ${data().scaled?'about '+distance.toFixed(2)+' m':'unscaled'}. This redraws the level at one metre per cell. Inspect narrow rooms and doors afterwards.</p>`+
+              input('Distance','Known distance in metres','','type="number" step="any" min="0.05" required'),'Apply scale',()=>{
+              edit(map=>E.scale(map,level,Number($('Distance').value)/distance));choose('select',null);fit()
+            });
+          }
+        }
+      }
+    }catch(err){fail(err)}
+    draw();
+  };
+  for(const [i,[name,title,key,path]] of tools.entries()){
+    if([0,2,9].includes(i))$('Tools').insertAdjacentHTML('beforeend',`<div class="edHeading">${i===0?'Navigate':i===2?'Draw':'Annotate'}</div>`);
+    const b=document.createElement('button');b.title=title+' ('+key+')';b.dataset.tool=name;b.setAttribute('aria-label',title);
+    b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${path}"/></svg><span>${title}</span><kbd>${key}</kbd>`;
+    b.onclick=()=>choose(name);$('Tools').append(b);
+  }
+  $('Deselect').onclick=()=>choose('select',null);
+  $('Level').onchange=()=>{level=Number($('Level').value);choose('select',null);fit()};
+  $('Add').onclick=()=>{
+    const [w,h]=size();
+    form('Add a level',input('NewName','Level name','Level '+(m().levels.length+1),'required')+
+      '<div class="edPair">'+input('Width','Columns',w,'type="number" min="1" max="512"')+input('Height','Rows',h,'type="number" min="1" max="512"')+'</div>'+
+      '<p>One metre per cell. Keep a common origin and orientation across levels.</p>','Add level',()=>{
+      let l;edit(map=>{l=E.addLevel(map,$('NewName').value,Number($('Width').value),Number($('Height').value))});
+      level=l;choose('select',null);fit();
+    });
+  };
+  $('Fit').onclick=fit;$('In').onclick=()=>zoom(1.25);$('Out').onclick=()=>zoom(.8);
+  $('Undo').onclick=()=>undo();$('Redo').onclick=()=>undo(true);
+  function help(){
+    form('Map a floor',`<p>Photograph the whole plan straight on, in good light. Avoid glare. Use <b>Photo of the plan</b> or drop a picture here. Only Convert sends it to the host and Gemini.</p>
+    <p>Click the pencil to edit. Dashed outlines need checking. Select an item and apply its details. Use Measure to calibrate. Download before leaving.</p>
+    <p>For a second picture choose Overlay photo. Pick two points on this map, then the same points in order on the photo.</p>
+    <div class="edPair">${tools.map(t=>'<div style="min-width:42%"><kbd>'+t[2]+'</kbd> '+t[1]+'</div>').join('')}</div>
+    <p>Alt-drag to pan · Wheel to zoom · 0 to fit · Delete removes the selection · Esc cancels · Ctrl Z undoes · Ctrl Shift Z redoes · ? opens help.</p>`,'Got it');
+  }
+  $('Help').onclick=help;
+  document.addEventListener('keydown',e=>{
+    if($('Canvas').closest('[hidden]')||dialog.open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+    const key=e.key.toLowerCase();
+    if(key==='?')return help();
+    if(key==='0')return fit();
+    if(plain)return;
+    if((e.ctrlKey||e.metaKey)&&key==='z'){e.preventDefault();return undo(e.shiftKey)}
+    if(e.ctrlKey||e.metaKey||e.altKey)return;
+    if(key==='escape')return choose('select',null);
+    if(key==='delete'||key==='backspace'){e.preventDefault();return remove(selectedId)}
+    const t=tools.find(t=>t[2].toLowerCase()===key);if(t){e.preventDefault();choose(t[0])}
+  });
+
+  function install(map,picture){
+    history=new E.History(map);fromDraft=null;level=0;dirty=false;images.clear();
+    choose('select',null);fit();
+    if(picture){
+      underlay(picture);history.past=[];refresh();
+    }
+    const missing=data().images.length&&!picture;
+    setTip(missing?'Map opened. Reload each underlay to restore the photos.':data().scaled?'Level ready. Select an item to inspect it.':'Unscaled plan · check dashed items and measure a known length.');
+  }
+  async function photo(file){
+    if(file.size>20000000)throw Error('Use an image below 20 MB.');
+    const img=await createImageBitmap(file);
+    if(img.width*img.height>36000000){img.close();throw Error('Choose a smaller photo.')}
+    const k=Math.min(1,1800/Math.max(img.width,img.height)),c=document.createElement('canvas');
+    c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+    const context=c.getContext('2d');context.fillStyle='white';context.fillRect(0,0,c.width,c.height);
+    context.drawImage(img,0,0,c.width,c.height);img.close();
+    return c;
+  }
+  function showPhoto(img){
+    const enabled=service?.editor;
+    const methods=[...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],['layer','Underlay on this level']];
+    form('Photo of the plan','<img alt="Selected plan">'+opt('Method','Use this image',methods,methods[0][0])+
+      (enabled?'<div id="edAuth">'+opt('Model','Model',['gemini-3.8-flash','gemini-3.6-flash'],'gemini-3.8-flash')+input('Code','Mapper staff code','','type="password" autocomplete="off"')+
+       '<p>Convert sends this photo through the host to Google Gemini. Only send a plan you can share.</p></div>':
+       '<p>Local mode · Open the host editor to use Gemini. Trace grid detects lines only.</p>')+
+       '<p>Conversion replaces the open map. Download first to keep edits.</p>','Convert',async()=>{
+      const method=$('Method').value;
+      if(method==='layer'){toggle(false);underlay(img);return}
+      if(dirty&&!confirm('Replace the current map and its edits?'))return false;
+      if(method==='local'){
+        const pitch=Math.max(3,img.width/64,img.height/80);
+        const grid=scanGrid(img.getContext('2d').getImageData(0,0,img.width,img.height),0,[0,0,img.width,img.height],pitch);
+        install(E.fromFloor({grid,labels:[],walks:[],floor:'New level'}),img);toggle(false);return;
+      }
+      const code=$('Code').value.trim();
+      if(!code)throw Error('Enter the Mapper staff code.');
+      $('Code').value='';$('OK').disabled=true;$('Method').disabled=true;
+      const abort=new AbortController(),start=Date.now();
+      const tick=()=>{$('Progress').textContent='Converting on host · '+Math.floor((Date.now()-start)/1000)+' s · Close to cancel'};
+      tick();const timer=setInterval(tick,1000),timeout=setTimeout(()=>abort.abort(),135000);
+      cancelJob=()=>abort.abort();
+      try{
+        const body=new FormData();body.append('model',$('Model').value);
+        body.append('picture',await new Promise(r=>img.toBlob(r,'image/png')),'plan.png');
+        const res=await fetch('/mapper-api/plan',{method:'POST',headers:{Authorization:'Bearer '+code},body,signal:abort.signal});
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok)throw Error(data.error||(res.status===403?'Check the staff code.':'Conversion failed. The current level is unchanged.'));
+        if(!dialog.open||abort.signal.aborted)return false;
+        const map=E.fromFloor(checkFloor(data));
+        install(map,img);toggle(false);setTip('Converted in '+((Date.now()-start)/1000).toFixed(1)+' s · dashed items need checking.');
+      }catch(err){
+        if(!dialog.open)return false;
+        throw Error(abort.signal.aborted?'Timed out. Try a smaller picture or trace locally.':err.message);
+      }finally{
+        clearInterval(timer);clearTimeout(timeout);cancelJob=null;
+        if($('Method'))$('Method').disabled=false;
+      }
+    });
+    $('Fields').querySelector('img').src=img.toDataURL('image/jpeg',.78);
+    $('Method').onchange=()=>{
+      if($('Auth'))$('Auth').hidden=$('Method').value!=='host';
+      $('OK').textContent=$('Method').value==='layer'?'Add underlay':'Convert';
+    };
+  }
+  async function load(file,kind){
+    if(!file)return;
+    try{
+      if(kind==='layer'){underlay(await photo(file),replaceIndex);return}
+      if(kind==='camera'||file.type.startsWith('image/'))return showPhoto(await photo(file));
+      if(file.size>32000000)throw Error('Choose a map below 32 MB.');
+      const json=JSON.parse(await file.text());
+      const map=json.format==='nina.floor/1'?E.fromFloor(checkFloor(json)):json.format==='nina.plan/1'?E.fromFloor(compileReference(json)):
+        json.format==='nina.walk/1'?E.fromWalk(json):E.read(json);
+      if(!dirty||confirm('Replace your current map? Download first to keep edits.'))install(map);
+    }catch(error){fail(error)}
+  }
+  for(const [id,kind] of [['File','open'],['Camera','camera'],['Image','layer']]){
+    $(id).onchange=e=>{const file=e.target.files[0];e.target.value='';load(file,kind)};
+  }
+  $('Photo').onclick=()=>$('Camera').click();$('Open').onclick=()=>$('File').click();
+  const studio=el('studio');
+  studio.ondragover=e=>e.preventDefault();
+  studio.ondrop=e=>{e.preventDefault();if(!dialog.open)load(e.dataTransfer.files[0],'open')};
+  function download(name,value){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
+    a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  }
+  $('Save').onclick=()=>form('Download map',
+    opt('Format','Format',[['level','Building map + editor notes'],['map','Building map only'],['events','Staff events · map_edit + map_told']],'level')+
+    '<p>The default file reopens with all levels, notes and pins. Photos stay on this device. Reattach them after reopening.</p>'+
+    '<p>The world reads cells and gates. Staff events assert the whole map outright. Check the plan before applying them.</p>'+
+    (m().editor.floors.some(f=>!f.scaled)?'<p><b>Missing scale.</b> Use this as a draft only. Measure before using distances.</p>':''),'Download',()=>{
+      const format=$('Format').value;
+      download('nina-'+format,format==='events'?E.events(m()):format==='map'?E.world(m()):m());
+      if(format==='level')dirty=false;
+    });
+  let plain=true,fromDraft=null;
+  function toggle(close){
+    plain=close;studio.classList.toggle('edPlain',plain);
+    $('Edit').setAttribute('aria-expanded',String(!plain));
+    $('Edit').title=plain?'Edit map':'Close edit panel';$('Edit').setAttribute('aria-label',$('Edit').title);
+    choose('select',null);fit();
+    if(plain)setTip('Drag to pan · click the pencil to edit.');
+  }
+  $('Edit').onclick=()=>toggle(!plain);
+  function open(draft,url){
+    const key=draft&&JSON.stringify(draft);
+    if(key&&key!==fromDraft&&dirty&&!confirm('Load this floor instead? Download the edited map first to keep it.'))return;
+    stop();resetHandoff();surveying=false;el('classic').hidden=true;el('floorStudio').hidden=true;
+    document.body.classList.add('editing');studio.hidden=false;
+    for(const id of ['visitor','staff','plan','editor'])el(id).setAttribute('aria-pressed',String(id==='editor'));
+    if(key&&key!==fromDraft){
+      try{install(E.fromFloor(draft));fromDraft=key}
+      catch(e){toggle(true);fail(e);return}
+    }
+    if(url&&!data().images.length){
+      const img=new Image(),session=history;
+      img.onload=()=>{if(history===session&&level===0&&!data().images.length)underlay(img)};
+      img.src=url;
+    }
+    toggle(!draft);
+    if(!opened&&!draft){
+      let firstTime=true;
+      try{firstTime=!localStorage.getItem('mapper-editor-help');localStorage.setItem('mapper-editor-help','1')}catch{}
+      if(firstTime)help();
+    }
+    opened=true;
+  }
+  for(const id of ['visitor','staff','plan'])el(id).addEventListener('click',()=>{
+    studio.hidden=true;document.body.classList.remove('editing');el('editor').setAttribute('aria-pressed','false');
+  },true);
+  el('editor').onclick=()=>{floorTools.pause();open()};
+  el('pPencil').onclick=()=>{floorTools.pause();const {d,url}=floorTools.current();open(d,url)};
+  new ResizeObserver(()=>fit()).observe($('Stage'));
+  el('pCapture').onclick=()=>{
+    floorTools.pause();opened=true;open();$('Camera').click();
+  };
+  if(location.hash==='#editor'||(!location.hash&&service?.editor_only))open();
+}
+mapEditor(LevelEditor);
