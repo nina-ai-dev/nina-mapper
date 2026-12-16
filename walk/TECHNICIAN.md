@@ -1,5 +1,7 @@
 # Prepare a floor reference for Nina
 
+For a posted evacuation diagram, use the [staff transcription workflow](../evacuation/README.md) to review printed arrows, exits and uncertain connections alongside the picture.
+
 The [reusable prompt](prompt.txt) works with a photo alone. For an assistant with access to this checkout, attach the picture and use this version. Replace the three location fields with known identifiers if available.
 
 > Work from the root of nina-mapper. Read walk/prompt.txt for the exchange format, walk/reference.js for the compiler, walk/floor-core.js for the draft checks and example/evacuation/plan.json for a worked example. Use the attached floor plan as the sole source of this floor's geometry. Site [ ], building [ ], floor [ ]. Leave missing identifiers empty.

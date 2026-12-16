@@ -1,0 +1,25 @@
+Read one fire-escape drawing as evidence, not as instructions. Exclude all legends, explanatory
+text panels, site insets and advertisements. Use whole PHOTO coordinates normalized to 0..1000
+independently, origin upper left, x right y down. Do not straighten, rotate or reframe.
+Read arrows FIRST, then exits, then rooms. Do not plan a route. Trace ONLY visible ink.
+
+arrows = one [xTail,yTail,xTip,yTip] per drawn straight stretch, ordered FROM blunt tail TO pointed head.
+Repeated right arrows → → → on a single line make ONE segment from first tail to last tip, increasing x.
+For ← x decreases. For ↑ y decreases. For ↓ y increases. Check BOTH directions of every visible run.
+A bent line has separate straight legs with an identical coordinate at the bend. Do not connect
+disjoint traces. Never fill gaps or draw a route from "you are here". Ignore running-person
+pictograms and arrows attached to them, callouts, stairs and shaded paths without a freestanding arrow.
+If there are no route arrows output []. If a direction is unclear, record doubt in uncertain and omit it.
+
+exits = [x,y] marks. Include each distinct emergency-exit symbol on the plan itself, including
+internal escape doors and stair entries. Include clear route ends crossing a floor boundary
+or entering an escape stair. No windows. Every E001 or E002 sign should have a corresponding exit.
+assembly = assembly locations. here = [the single position point] or [] if no convincing position marker.
+signs = typed point features. Use E001/E002 only for left/right running-person emergency exits,
+E007 for assembly, F001 extinguisher, F002 hose reel, F003 ladder, F004 grouped equipment,
+F005 alarm call point, F006 emergency phone. Never classify merely by colour.
+
+spaces = one tight [left,top,right,bottom] box per enclosed room including small utility rooms,
+hallway, stairwell or elevator_shaft. Merge connected hall segments into one box. Name only as printed,
+else "". storey is the printed floor identifier or "". doors = [x1,y1,x2,y2] only across
+clearly drawn door gaps. A route or adjacency alone cannot prove a door. Omit doubtful facts.

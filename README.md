@@ -17,6 +17,8 @@ The [Mapper service](service/README.md) provides the visitor QR endpoint and opt
 
 ## Start with a floor plan
 
+For a posted evacuation diagram, use the [staff transcription workflow](evacuation/README.md) to review printed arrows, exits and uncertain connections alongside the picture.
+
 Use the [photo conversion prompt](walk/prompt.txt) with a drawing, then paste the result into [Floor plan](web/mapper.html#plan) and annotate it. The [technician guide](walk/TECHNICIAN.md) includes a prompt for an agent with source access, local photo conversion, metre calibration, motion matching and export. The [evacuation example](example/evacuation/README.md) includes a schematic corridor at a synthetic test scale, an editable draft and MiniHack grid.
 
 ```sh

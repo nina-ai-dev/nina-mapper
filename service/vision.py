@@ -36,7 +36,9 @@ def key_file():
     return Path(os.getenv('MAPPER_GEMINI_KEY_FILE','~/.config/fsttm/gemini.key')).expanduser()
 
 
-def extract(png):
+def extract(png, *, prompt=PROMPT, schema=SCHEMA, model=MODEL):
+    if model not in (MODEL, "gemini-3.6-flash"):
+        raise ValueError("Unsupported staff model.")
     try:
         path=key_file()
         if path.stat().st_mode & 0o077:
@@ -48,12 +50,12 @@ def extract(png):
         raise VisionError('Check the server Gemini key file and its owner-only permissions.') from None
     body={'contents':[{'role':'user','parts':[
         {'inlineData':{'mimeType':'image/png','data':base64.b64encode(png).decode('ascii')}},
-        {'text':PROMPT}]}],
-        'generationConfig':{'responseMimeType':'application/json','responseJsonSchema':SCHEMA,'thinkingConfig':{'thinkingLevel':'LOW'},'maxOutputTokens':8192}}
+        {'text':prompt}]}],
+        'generationConfig':{'responseMimeType':'application/json','responseJsonSchema':schema,'thinkingConfig':{'thinkingLevel':'LOW'},'maxOutputTokens':8192}}
     if not limit.acquire(blocking=False):
         raise VisionError('Both extraction slots are busy. Try again later.')
     try:
-        r=requests.post('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent',
+        r=requests.post('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',
                         headers={'x-goog-api-key':key},json=body,timeout=(8,115),allow_redirects=False)
         if r.status_code!=200:
             raise VisionError(f'Gemini returned HTTP {r.status_code}. Check server credentials or quota, or use local conversion.')
