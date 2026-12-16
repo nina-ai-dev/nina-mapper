@@ -56,6 +56,31 @@ const plan=require('../example/evacuation/plan.json');
     assert(!(await p.innerText('body')).includes('End test'));
     await p.click('#plan');
     await p.setViewportSize({width:1160,height:1040});
+    // Exercise local calibration with an invented drawing, including a quarter turn.
+    {
+      const png=await p.evaluate(()=>{
+        const c=document.createElement('canvas'),ctx=c.getContext('2d');
+        c.width=400;c.height=640;
+        ctx.fillStyle='white';ctx.fillRect(0,0,400,640);
+        ctx.lineWidth=3;ctx.strokeRect(40,40,320,560);ctx.strokeRect(40,40,150,300);
+        return c.toDataURL().split(',')[1];
+      });
+      await p.setInputFiles('#pPicture',{name:'lines.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+      await p.click('#pRotate');
+      await p.locator('#pCanvas').scrollIntoViewIfNeeded();
+      const tap=async(x,y)=>p.evaluate(([x,y])=>{
+        const c=document.querySelector('#pCanvas'),b=c.getBoundingClientRect();
+        c.dispatchEvent(new MouseEvent('click',{clientX:b.left+x/c.width*b.width,clientY:b.top+y/c.height*b.height}));
+      },[x,y]);
+      await p.click('#pCrop');await tap(20,20);await tap(620,380);
+      await p.click('#pMeasure');await tap(40,40);await tap(240,40);
+      await p.fill('#pMetres','5');
+      await p.click('#pBuild');
+      assert.match(await p.innerText('#pHeading'),/0.25 m/);
+      assert(await p.locator('#floorMap .wall').count()>100);
+      await p.click('#pPhoto');
+      assert(await p.locator('#floorMap.comparing').isVisible());
+    }
     assert.deepEqual(errors,[]);
     console.log('Floor card reference import, edit, matching, save, reopen, layout and isolation passed.');
   }finally{await browser.close();}
