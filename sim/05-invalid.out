@@ -1,0 +1,8 @@
+consented(patcha) 1
+consented(patchb) 1
+invalid_patch(patcha) 1
+invalid_patch(patchb) 1
+mandate(patcha,facilities) 1
+mandate(patchb,directory_steward) 1
+refuse_change(patcha) 1
+refuse_change(patchb) 1

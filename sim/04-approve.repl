@@ -1,0 +1,11 @@
+% Spend one mandate and retain the readings
+assert pending(patcha)
+assert checked(patcha)
+assert consented(patcha)
+assert mandate(patcha,facilities)
+assert pending(patchb)
+assert checked(patchb)
+assert consented(patchb)
+assert mandate(patchb,directory_steward)
+run 20
+state

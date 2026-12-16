@@ -1,0 +1,8 @@
+catalog wayfinding_review 2.
+layers (dyn).
+stages (act).
+include "../policy/mapper.llp".
+include "../policy/review.llp".
+% Test cases only. The rule wire omits case members.
+#member passage_change patcha patchc
+#member listing_change patchb

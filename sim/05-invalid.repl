@@ -1,0 +1,11 @@
+% A broken graph cannot be released
+assert pending(patcha)
+assert invalid_patch(patcha)
+assert consented(patcha)
+assert mandate(patcha,facilities)
+assert pending(patchb)
+assert invalid_patch(patchb)
+assert consented(patchb)
+assert mandate(patchb,directory_steward)
+run 20
+state

@@ -1,0 +1,24 @@
+% Proposed shared inspection policy. Readings are exclusive per item.
+catalog review_inspection 1.
+include "items.llp".
+namespace triage produce (dyn).
+type support {unknown low mid high conflicting}.
+pred inquiry(review_item) : triage.
+pred evidence_level(review_item, support) : triage.
+pred ask_scope(review_item) : triage.
+pred check_counterexample(review_item) : triage.
+pred seek_independent_report(review_item) : triage.
+pred suggest_check(review_item, review_method) : triage.
+pred reconcile_reports(review_item) : triage.
+stage act {
+  %% Which part of {X} was actually checked?
+  scope [dyn] : inquiry(X) * $evidence_level(X, unknown) -o ask_scope(X).
+  %% Check the evidence against {X} before ruling it out.
+  against [dyn] : inquiry(X) * $evidence_level(X, low) -o check_counterexample(X).
+  %% Ask for an independent observation of {X}.
+  uncertain [dyn] : inquiry(X) * $evidence_level(X, mid) -o seek_independent_report(X).
+  %% Suggest {M} for {X}.
+  corroborated [dyn] : inquiry(X) * $evidence_level(X, high) * verified_by(X, M) -o suggest_check(X, M).
+  %% Reports about {X} disagree. Check the source, subject and time.
+  dispute [dyn] : inquiry(X) * $evidence_level(X, conflicting) -o reconcile_reports(X).
+}

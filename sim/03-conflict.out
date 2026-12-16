@@ -1,0 +1,8 @@
+consented(patcha) 1
+consented(patchb) 1
+disputed(patcha) 1
+disputed(patchb) 1
+mandate(patcha,facilities) 1
+mandate(patchb,directory_steward) 1
+verify_again(patcha) 1
+verify_again(patchb) 1

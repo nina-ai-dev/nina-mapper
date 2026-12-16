@@ -1,0 +1,9 @@
+% A validated report still needs a decision
+assert pending(patcha)
+assert checked(patcha)
+assert awaiting(patcha)
+assert pending(patchb)
+assert checked(patchb)
+assert awaiting(patchb)
+run 20
+state

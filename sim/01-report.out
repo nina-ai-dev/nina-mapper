@@ -1,0 +1,6 @@
+ask_reviewer(patcha,facilities) 1
+ask_reviewer(patchb,directory_steward) 1
+awaiting(patcha) 1
+awaiting(patchb) 1
+checked(patcha) 1
+checked(patchb) 1

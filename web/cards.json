@@ -1,0 +1,11 @@
+{
+  "plugin": "mapper",
+  "title": "Office map",
+  "modules": ["mapper-card.js"],
+  "button": {"icon": "mdi:map-marker-path", "title": "Office map", "opens": "mapper"},
+  "pages": [{"path":"mapper", "title":"Office map", "icon":"mdi:map-marker-path", "cards":[["nina-mapper-card", {"full":true}]]}],
+  "home": [["nina-mapper-card", {"compact": true}]],
+  "expanded": ["nina-mapper-card", {"expanded": true}],
+  "settings": [["nina-mapper-card", {"settings":true}]],
+  "tools": {}
+}

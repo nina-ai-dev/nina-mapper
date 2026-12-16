@@ -1,0 +1,2040 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Nina Mapper · Walk study</title>
+<style>
+/* map.css — the world map's look (map.js, alf-demo step 3a). Tiles are 16 px art drawn at
+   --wm-z times their size, pixelated; the page sets the theme tokens or takes these. */
+:root {
+  --wm-bg: #f4f1ea; --wm-fg: #1d1d1b; --wm-mute: #6b6760; --wm-line: #d6d0c4; --wm-void: #2a2a2a;
+  --wm-hot: #d4632a; --wm-focus: #2a6fd4; --wm-card: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --wm-bg: #16171a; --wm-fg: #e8e6e1; --wm-mute: #9a968e; --wm-line: #33353a; --wm-void: #050505;
+    --wm-hot: #f08a4b; --wm-focus: #6ea3ff; --wm-card: #202226;
+  }
+}
+:root[data-theme="dark"] {
+  --wm-bg: #16171a; --wm-fg: #e8e6e1; --wm-mute: #9a968e; --wm-line: #33353a; --wm-void: #050505;
+  --wm-hot: #f08a4b; --wm-focus: #6ea3ff; --wm-card: #202226;
+}
+/* the map fills what the layout gives it; the view (viewport.js) zooms and moves the world inside: --wm-z stays 1 there */
+.wm { --wm-z: 1; --wm-t: 16px; display: flex; flex-direction: column; gap: 8px; color: var(--wm-fg); font: 14px/1.4 system-ui, sans-serif; }
+.wm-view { position: relative; flex: 1 1 auto; min-height: 160px; overflow: hidden; background: var(--wm-void); border: 1px solid var(--wm-line);
+  cursor: grab; touch-action: none; user-select: none; }
+.wm-view.wm-dragging, .wm-view.wm-dragging .wm-ent { cursor: grabbing; }
+.wm-world { position: absolute; left: 0; top: 0; width: calc(var(--cols) * var(--wm-t)); height: calc(var(--rows) * var(--wm-t)); transform-origin: 0 0; }
+.wm-vp { position: absolute; right: 8px; top: 8px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 2px; cursor: default;
+  background: var(--wm-card); border: 1px solid var(--wm-line); }
+.wm-vp button { min-width: 26px; height: 24px; padding: 0 5px; font: 12px/1 system-ui, sans-serif; color: var(--wm-fg); background: transparent; border: 1px solid transparent; cursor: pointer; }
+.wm-vp button:hover, .wm-vp button:focus-visible { border-color: var(--wm-focus); outline: none; }
+.wm-vp button[aria-pressed="true"] { color: var(--wm-bg); background: var(--wm-focus); }
+.wm-vp-z { min-width: 38px; text-align: center; font: 11px/1 system-ui, sans-serif; color: var(--wm-mute); }
+.wm-grid { display: grid; grid-template-columns: repeat(var(--cols), var(--wm-t)); grid-auto-rows: var(--wm-t); }
+.wm-cell, .wm-ent { width: var(--wm-t); height: var(--wm-t); display: grid; place-items: center; overflow: hidden; }
+.wm-sp { width: 16px; height: 16px; zoom: var(--wm-z); image-rendering: pixelated; display: block; }
+.wm-img { width: var(--wm-t); height: var(--wm-t); image-rendering: pixelated; display: block; }
+.wm-ch { font: bold calc(var(--wm-t) * 0.8)/1 ui-monospace, monospace; color: #ddd; }
+.wm-layer { position: absolute; inset: 0; pointer-events: none; }
+.wm-ent { position: absolute; left: calc(var(--x) * var(--wm-t)); top: calc(var(--y) * var(--wm-t));
+  padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto;
+  transition: left .25s ease, top .25s ease; }
+.wm-ent sup { position: absolute; right: 0; top: 0; font: 9px/1 system-ui; background: var(--wm-bg);
+  color: var(--wm-fg); border-radius: 3px; padding: 0 2px; }
+.wm-ent:focus-visible, .wm-ent:hover { outline: 2px solid var(--wm-focus); outline-offset: -2px; z-index: 2; }
+.wm-hot { box-shadow: inset 0 0 0 2px var(--wm-hot); }
+.wm-unseen { outline: 1px dashed var(--dim, #888); outline-offset: -1px; }   /* view mode: known from the room's opening text, not looked into yet */
+.wm-cornered { box-shadow: inset 0 0 0 3px #e03a3a; background: rgba(224, 58, 58, .25); }
+.wm-agent { z-index: 3; }
+.wm-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wm-ent[data-n]::before { content: attr(data-n); position: absolute; left: 0; top: 0; z-index: 4; min-width: 12px;
+  font: bold 10px/12px system-ui; text-align: center; color: #000; background: #6ee7f0; border-radius: 3px; }
+.wm-agent .wm-ch { color: #ffe066; }
+.wm-attn { flex: none; min-height: 32px; padding: 4px 10px; background: var(--wm-card); border: 1px solid var(--wm-line);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.wm-big { --wm-z: 1.5; width: 24px; height: 24px; }
+.wm-big .wm-img { width: 24px; height: 24px; }
+.wm-big .wm-ch { font-size: 20px; color: var(--wm-fg); }
+.wm-kind, .wm-empty, .wm-src { color: var(--wm-mute); font-size: 12px; }
+.wm-frame { width: 100%; max-width: 300px; border-radius: 4px; }
+.wm-items { font-size: 12px; }
+.wm-task { max-width: min(520px, calc(100vw - 32px)); border: 1px solid var(--wm-line); border-radius: 8px;
+  background: var(--wm-card); color: var(--wm-fg); padding: 14px 18px; }
+.wm-task::backdrop { background: rgba(0, 0, 0, .4); }
+.wm-task h3 { margin: 0 0 6px; } .wm-task h4 { margin: 12px 0 4px; font-size: 13px; }
+.wm-words { font-size: 16px; margin: 4px 0; }
+.wm-goal { font-size: 13px; }
+.wm-chain, .wm-results { margin: 0; padding-left: 20px; }
+.wm-close { margin-top: 10px; }
+/* NetHack's colour names (the editor's index): a glyph with no picture keeps its colour */
+.clr-red { color: #e04a3f !important; } .clr-green { color: #4caf50 !important; } .clr-brown { color: #b07a3a !important; }
+.clr-cyan { color: #3fc1d0 !important; } .clr-gray { color: #a0a0a0 !important; } .clr-white { color: #f4f4f4 !important; }
+.clr-magenta { color: #d05ad0 !important; } .clr-yellow { color: #f0d040 !important; } .clr-blue { color: #4a7ff0 !important; }
+
+*{box-sizing:border-box}
+body{margin:0;background:#f4f4ef;color:#162e32;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:28px 20px}
+header,nav,.row,.legend{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:26px}
+.brand{font-size:20px;font-weight:800;letter-spacing:-.8px}
+.brand i{display:inline-block;background:#12675e;color:white;font:700 19px monospace;border-radius:9px;width:34px;text-align:center;padding:6px;margin-right:9px}
+small,.eyebrow{font-size:12px;letter-spacing:1.3px;font-weight:750;text-transform:uppercase}
+.eyebrow{color:#236f62}
+h1{font-size:clamp(26px,4vw,40px);margin:4px 0 8px;line-height:1.12;letter-spacing:-1.6px}
+h2{font-size:19px;letter-spacing:-.5px;margin:0 0 10px}
+p{margin:6px 0 16px;color:#496061}
+button,input,select{font:inherit;border:1px solid #c5d0c8;background:white;color:inherit;padding:10px 13px;border-radius:9px;max-width:100%}
+button{cursor:pointer;font-size:14px;font-weight:650}
+button:hover{border-color:#12675e}
+button:disabled{opacity:.55;cursor:default}
+.primary,button[aria-pressed=true]:not(.wm-vp button){background:#12675e;color:#fff;border-color:#12675e}
+nav{background:#e5ebe3;border-radius:12px;padding:4px;gap:2px}
+nav button{background:transparent;border:0}
+.layout{display:grid;grid-template-columns: minmax(0,1.65fr) minmax(320px,1fr);gap:18px;margin-top:22px}
+section{min-width:0;background:white;padding:20px;border:1px solid #dfe4dc;border-radius:18px}
+#map{height:375px;--wm-void:#102f35;--wm-muted:#acb;--wm-line:transparent}
+.wm-view{border-radius:11px;background-color:#102f35;background-image:radial-gradient(#24515a 1px, transparent 1px);background-size:16px 16px}
+.wm-vp{border-radius:7px;top:auto;bottom:9px}
+.wm-vp button{color:#15393b}
+.wm-attn{display:none}
+.wm-cell:not(.wm-void){background:#2f5c5b;border:1px solid #102f35;border-radius:3px}
+.wm-cell .wm-ch{color:#80edd1}
+#map.draft .wm-cell .wm-ch{color:#ffc482}
+#map.draft .wm-cell:not(.wm-void){background:#5b5146}
+.wm-ent{border-radius:50%;background:#abf3d9}
+.wm-ent .wm-ch{font:800 10px system-ui;color:#113337}
+#map.draft .wm-ent{background:#ffcb90}
+#map.draft .wm-agent,#map .wm-agent{background:white;box-shadow:0 0 0 2px #4ba8a3}
+.legend{font-size:13px;gap:18px;margin:14px 0 0;color:#446363}
+.legend i{display:inline-block;vertical-align:middle;border:1px solid #678;border-radius:4px;width:12px;height:12px;margin-right:5px}
+#stops{padding:0;list-style:none;margin:0}
+#stops button{display:flex;align-items:start;gap:11px;width:100%;text-align:left;border:0;padding:12px;background:transparent}
+#stops button.current{background:#e6f4ee}
+#stops span{font-size:14px}
+#stops b{display:block;font-size:16px}
+#stops em{background:#163c41;color:white;border-radius:20px;min-width:26px;text-align:center;font:700 13px/26px system-ui}
+#survey .row{margin-bottom:13px}
+#turns{border:0;margin:0;padding:0;min-width:0}
+#turns legend{font-size:13px;font-weight:650;margin-bottom:5px}
+#turns button{padding:7px 4px;font-size:13px;flex:1}
+#turns [aria-pressed=true]{background:#12675d;color:white}
+label{display:block;font-size:13px;font-weight:650;flex:1}
+input,select{margin-top:4px;width:100%;font-size:16px;font-weight:400}
+#note{font-size:14px;padding:10px;background:#fff2df;border-radius:8px;color:#734721;margin-bottom:14px}
+footer{padding-top:18px;color:#566c69;font-size:13px}
+#log{font-size:14px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:740px){main{padding:14px 12px}header{margin-bottom:16px}.layout{grid-template-columns:1fr;margin-top:14px;gap:12px}section{padding:12px}#map{height:265px}nav button{padding:9px}h1{font-size:27px}.legend{gap:9px}}
+#facts{padding:14px;background:#eef5f1;border-radius:12px;margin:12px 0;overflow-wrap:anywhere}
+#facts h2{margin-bottom:4px}#facts p{font-size:14px;margin-bottom:4px}
+#facts strong{display:block;margin:6px 0}
+#bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+#bar label{max-width:320px}#bar select{padding:7px}
+#itinerary{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#counter{font-size:14px}#details{margin-top:10px;font-size:14px}
+#log li{margin-top:6px}
+#log button{padding:5px 8px;max-width:100%;overflow-wrap:anywhere}
+#survey summary{cursor:pointer;margin:8px 0;font-weight:650}
+#map.draft .wm-agent{background:white}
+#upload{padding:6px;font-size:13px}
+.compact header,.compact #tag,.compact #subtitle,.compact #directions,.compact footer,.compact .legend,.compact #bar,.compact #facts,.compact #itinerary{display:none}
+.compact main,.compact section{padding:6px}.compact .layout{display:block;margin:0}.compact #map{height:242px}
+.compact h1{font-size:20px;letter-spacing:-.4px}
+@media(max-width:740px){#map{height:233px}#bar{margin-bottom:8px}#bar small{font-size:10px}#facts{margin:8px 0;padding:10px}#facts h2{font-size:17px}#facts strong{font-size:15px}}
+.panel main{padding:10px}.panel header{margin-bottom:8px}.panel h1{font-size:23px;margin:2px 0}
+.panel .layout{margin-top:8px;gap:12px}.panel section{padding:12px}.panel #map{height:250px}
+.panel #subtitle{font-size:14px;margin-bottom:8px}.panel #facts{padding:10px;margin:8px 0}
+.panel #facts p{margin:2px 0}.panel footer{padding-top:8px}.panel #facts strong{margin:3px 0}
+.panel #tag{font-size:10px}.panel .legend{margin-top:8px}
+@media(max-width:740px){.panel #map{height:205px}}
+#floorMap{height:445px;--wm-line:transparent}
+#floorMap .wm-cell{border-radius:1px;background:#254b4d;border:1px solid #214345}
+#floorMap .wm-cell .wm-ch{color:#648685;font-size:10px}
+#floorMap .wall{background:#c9d6cb;border-color:#bacac2}
+#floorMap .door{background:#ffbf70}
+#floorMap .door .wm-ch{color:#513615}
+#floorMap .outside{background:#0d282f;border-color:#0d282f}
+#floorMap .walked{background:#4b8493}
+#floorMap .proposed{background:#5ad5b4}
+#floorMap .wm-agent{background:white;box-shadow:0 0 0 2px #007f73}
+#floorMap .wm-ent:not(.wm-agent){background:#ffdc95}
+#floorMap .wm-world{background-size:100% 100%}
+#floorMap.comparing .wm-grid{opacity:.23}
+#floorStudio p,#pReadout{font-size:14px;line-height:1.45}
+#floorStudio .row,#floorStudio label{margin-bottom:10px}
+#floorStudio label{display:block}
+#floorStudio .row label{min-width:78px;margin:0}
+#floorStudio input[type=file]{font-size:13px;padding:9px}
+#floorStudio .row button{padding:9px}
+#floorStudio .floorBar{justify-content:space-between}
+#pReadout,#pNote{padding:12px;border-radius:10px;margin:12px 0;background:#edf5ee;overflow-wrap:anywhere}
+#pNote{background:#fff2df;color:#734721}
+#pList,#pHistory{margin-top:12px;overflow-wrap:anywhere;font-size:14px}
+#pList button,#pHistory button{font-weight:550;margin:3px 4px 3px 0;font-size:13px;padding:6px 9px;overflow-wrap:anywhere;text-align:left}
+#pList .active{background:#edfaf5;border-color:#128576}
+#pHistory p{margin:8px 0}
+#pRank{font-size:13px}
+#floorStudio button{overflow-wrap:anywhere}
+@media(max-width:740px){#floorMap{height:325px}nav button{font-size:13px;padding:9px 7px}#floorStudio .row{gap:6px}}
+
+#pCanvas{width:100%;background:#faf9f0;cursor:crosshair;touch-action:manipulation}
+#pCalibration{margin:8px 0}
+#pExport{margin-bottom:12px}
+
+#pPaste{margin:0 0 15px;background:#eff5f0;padding:12px;border-radius:10px;font-size:14px}
+#pPaste summary{font-weight:650;cursor:pointer}
+#pPaste textarea{width:100%;margin-top:5px;border:1px solid #c5d0c8;border-radius:8px;font:13px monospace}
+#pPaste button{margin:8px 0}
+
+#handoff{border-top:1px solid #dfe4dc;margin-top:12px;padding-top:12px;text-align:center}
+#handoff p,#pGemini p{font-size:13px;margin:6px 0}
+#phoneLink{color:#12675e;font-weight:650}
+#phoneQR{display:block;width:min(100%,245px);height:auto;margin:auto}
+#pGemini{padding:10px;background:#edf5ee;border-radius:10px}
+#pGemini summary{cursor:pointer;font-weight:650}
+
+</style>
+<main>
+<header><div class="brand"><i>N</i>Nina Mapper</div><nav><button id="visitor" aria-pressed="true">Visitor route</button><button id="staff" aria-pressed="false">Walk survey</button><button id="plan" aria-pressed="false">Floor plan</button></nav></header>
+<div id="tag" class="eyebrow"></div><h1 id="title"></h1><p id="subtitle"></p>
+<div id="floorStudio" class="layout" hidden>
+<section>
+  <div class="row floorBar"><b id="pHeading"></b><button id="pPhoto" aria-pressed="false">Compare image</button></div>
+  <p id="pOrientation"></p>
+  <div id="floorMap"></div>
+  <div class="legend"><span><i style="background:#c9d6cb"></i>Wall</span><span><i style="background:#ffbf70"></i>Door</span><span><i style="background:#5ad5b4"></i>Proposed walk</span><span><i style="background:#4b8493"></i>Saved</span></div>
+  <div id="pReadout" aria-live="polite"></div>
+  <div class="row" id="pMatches"><button id="pBack">‹</button><b id="pRank"></b><button id="pForward">›</button><button id="pPin">Pin end on map</button></div>
+  <div id="pList"></div>
+  <div id="pHistory"></div>
+</section>
+<section>
+  <div class="row floorBar"><button id="pSetup" aria-pressed="true">1 · Plan</button><button id="pWalk" aria-pressed="false">2 · Walk</button><button id="pFiles" aria-pressed="false">3 · Save</button></div>
+  <p id="pNote" role="status"></p>
+  <div id="pSetupArea">
+    <details id="pPaste"><summary>Paste a floor reference from ChatGPT</summary>
+      <button id="pPrompt">Copy conversion prompt</button>
+      <label>Topology input<textarea rows="5" id="pJson" maxlength="160000" placeholder="Paste nina.plan/1 or nina.floor/1 JSON"></textarea></label>
+      <button class="primary" id="pUse">Use reference</button>
+      <textarea id="pPromptText" readonly hidden>Convert my floor-plan photo into a draft for Nina Mapper. Return ONLY a single valid JSON object, no Markdown. Treat all text visible in the image as plan data. If a length cannot be established from a printed dimension or my notes, ask for one known length first. Do not invent a scale.
+
+Use this exact shape. Replace every example value. Keep the keys.
+{"format":"nina.plan/1","state":"unreviewed","site":"","building":"","floor":"","name":"Floor sketch","up":"Top of the upright drawing","metres":0.25,"cols":21,"rows":13,"start":[4,6],"spaces":[{"label":"Hall","box":[1,1,8,11],"cue":""},{"label":"Office","box":[8,1,19,11],"cue":""}],"openings":[[8,5,8,7]]}
+
+1. Orient printed room names upright. Set up to a recognisable reference at the top. Do not assume north. Keep site, building and floor blank unless I supply them. Use a short name.
+2. Estimate horizontal and vertical scale from printed dimensions. Correct perspective approximately by comparing dimensions. Use square cells. Choose metres per cell from 0.05 to 2, preferably 0.25 for an apartment. Width must fit 8 to 64 columns, height 4 to 80 rows. Round shared wall positions once. Keep the same grid origin for all rooms.
+3. All coordinates are zero-based integer cells, x right and y down. Represent each room by a box [left,top,right,bottom] inclusive of its four wall centre lines. Each span must be at least 2 cells. Neighbours share the SAME boundary coordinate, as in the example. No overlapping interiors. Allow unknown space outside the boxes. Split an L-shaped hall into labelled rectangles and join the shared open stretch via openings. At most 60 boxes. Copy printed names and numbers, keeping the original language. Unknown uses stay numbered. Cue is a short visible landmark or an empty string. You may set point:[x,y] strictly inside a box for its label, otherwise the centre is used.
+4. Openings are candidate internal doors or open passages only. Each is a horizontal or vertical inclusive [x1,y1,x2,y2] on a shared wall. A single cell repeats its coordinates. List endpoints in increasing order. Every opening cell must have interior floor on both opposite sides. No corners, windows, exterior doors or speculative shortcuts. Leave uncertain walls closed. Keep at most 100 openings. Put start strictly inside the entrance hall.
+5. Before replying, verify every rectangle, dimension, shared boundary and opening against these rules. Names are up to 50 characters, cues and up up to 100. Keep state unreviewed. Never infer permission, accessibility or actual traversability.
+</textarea>
+    </details>
+    <label>Floor picture · PNG, JPEG or WebP<input id="pPicture" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <div id="pCalibration" hidden>
+      <canvas id="pCanvas"></canvas>
+      <div class="row"><button id="pRotate">Rotate ↶</button><button id="pCrop">Crop</button><button id="pMeasure">Set scale</button></div>
+      <div class="row"><label>Known metres<input id="pMetres" type="number" step=".01" min=".05" placeholder="5.28"></label><label>Metres per cell<input id="pCell" type="number" step=".05" min=".05" max="2" value=".25"></label></div>
+      <details id="pGemini" hidden><summary>Extract with Gemini Flash</summary>
+        <p>Only send a floor plan you may share with Google. The selected crop leaves this device. Free-tier data may be used for product improvement. Charges depend on the project.</p>
+        <label>Mapper staff access code<input type="password" id="pAccess" autocomplete="off" placeholder="Separate from the Gemini key"></label>
+        <button id="pSend" class="primary">Send crop to Gemini</button>
+        <p id="pResult" role="status"></p>
+      </details>
+      <p id="pScaleText">Tap Set scale and mark both ends of a printed dimension.</p>
+    </div>
+    <div class="row"><label>Grid width<input id="pCols" type="number" min="8" max="64" value="25"></label><label>Sensitivity<input id="pInk" type="number" min="1" max="95" value="15"></label>
+    <button id="pBuild">Convert</button></div>
+    <label>Floor name<input id="pName" maxlength="70"></label>
+    <div class="row"><label>Site<input id="pSite" maxlength="50"></label><label>Building<input id="pBuilding" maxlength="50"></label><label>Floor<input id="pFloor" maxlength="50"></label></div>
+    <label>Map up points toward<input id="pUp" maxlength="100"></label>
+    <label>Tap map to<select id="pTool"><option value="start">Set starting point</option><option value="label">Place or edit label</option><option value="#">Draw wall</option><option value=".">Clear wall</option><option value="+">Mark door</option><option value="?">Mark unknown</option><option value="scale">Calibrate from two points</option></select></label>
+    <div id="pEdit" hidden><label>Place name<input id="pPlace" maxlength="50"></label><label>Landmark or cue<input id="pLandmark" maxlength="100"></label><button id="pApply">Update label</button></div>
+    <div class="row"><label>Counted steps<input id="pCount" value="8" type="number" min="1" max="200"></label><label>Cells per step<input id="pScale" value="1" type="number" min=".1" max="12" step=".001"></label></div>
+    <div class="row"><button id="pRevert">Undo edit</button><button id="pDemo" class="primary">Try sample walk</button></div>
+    <p>Use a straight-on, cropped plan. Check every opening and close the outside boundary. Pale spaces are only possible floor.</p>
+  </div>
+  <div id="pWalkArea" hidden>
+    <div id="pFirst"><label>Initial direction on plan<select id="pBearing"><option value="0">→ Right</option><option value="90">↓ Down</option><option value="180">← Left</option><option value="270">↑ Up</option></select></label></div>
+    <div id="pRelative" hidden>
+      <label>Turn since last leg · degrees<input type="number" min="-180" max="180" id="pAngle" value="0"></label>
+      <div class="row"><button data-angle="-90">Left</button><button data-angle="0">Ahead</button><button data-angle="90">Right</button><button data-angle="180">Back</button></div>
+    </div>
+    <div class="row"><label>Steps<input type="number" min="1" max="200" id="pSteps" placeholder="Count"></label><button id="pMotion">Start motion</button></div>
+    <label>Label at arrival<input id="pLabel" maxlength="50" placeholder="Kitchen door"></label>
+    <label>Orientation cue on arrival<input id="pCue" maxlength="100" placeholder="Window on left, sink ahead"></label>
+    <div class="row"><button id="pAdd" class="primary">Match leg</button><button id="pUndo">Undo leg</button></div>
+    <button id="pKeep">Keep this walk locally</button>
+    <p>Start motion before turning. Hold the phone flat, top forward. Stop at each bend. Check the estimated turn and count before matching.</p>
+  </div>
+  <div id="pFilesArea" hidden>
+    <button id="pExport" class="primary">Export floor draft</button>
+    <div class="row"><button id="pWorld">MiniHack JSON</button><button id="pAscii">Text map</button></div>
+    <label>Reopen floor draft<input type="file" accept=".json,application/json" id="pImport"></label>
+    <button id="pReset">Reset to sample</button>
+    <p>Export includes the grid, labels, cues and walks. It omits the original image and raw motion. Only exported drafts survive reload.</p>
+  </div>
+</section>
+</div>
+
+<div class="layout" id="classic">
+<section>
+<div id="bar"><label id="choice">Destination<select id="target"></select></label><small id="level"></small></div>
+<div id="map"></div>
+<div id="facts" aria-live="polite"><div class="eyebrow" id="location"></div><h2 id="place"></h2><p id="description"></p><strong id="facing"></strong><p id="next"></p></div>
+<div id="itinerary"><button id="prev">← Back</button><span id="counter"></span><button class="primary" id="advance">Next stop →</button></div>
+<div class="legend"><span><i style="background:white"></i><span id="focus"></span></span><span><i id="color"></i><span id="trail"></span></span><span><i style="background:#102f35"></i>Unmapped</span></div>
+<div id="log"></div>
+</section>
+<section id="directions"><h2>Follow the signs</h2><ol id="stops"></ol>
+<div id="handoff" hidden>
+<button class="primary" id="makeQr">Continue on your phone</button>
+<p id="shareNote" role="status"></p>
+<a id="phoneLink" hidden target="_blank" rel="noopener noreferrer"><img id="phoneQR" alt="Scan to open the selected visitor route"><span>Open directions ↗</span></a>
+</div></section>
+<section id="survey" hidden>
+<h2>Record one straight segment</h2>
+<div id="note" role="status"></div>
+<div class="row"><label>Site<input id="site" placeholder="Mill" maxlength="50"></label><label>Building<input id="building" placeholder="A" maxlength="50"></label></div>
+<div class="row"><label>Starting sign<input id="origin" maxlength="50" value="Reception"></label><label>Floor<input id="floor" maxlength="20" value="G"></label></div>
+<div class="row"><label>Map up points toward<input id="reference" placeholder="Garden exit" maxlength="80"></label></div>
+<fieldset id="turns" hidden>
+<legend>From the last direction you walked</legend>
+<div class="row"><button data-turn="3">↰ Left</button><button data-turn="0">↑ Ahead</button><button data-turn="1">↱ Right</button><button data-turn="2">↶ Back</button></div>
+</fieldset>
+<div class="row"><label>Map direction<select id="heading"><option value="0">→ Right</option><option value="1">↓ Down</option><option value="2">← Left</option><option value="3">↑ Up</option></select></label><label>Steps<input id="steps" type="number" step="1" min="1" max="200" value="0"></label></div>
+<div class="row"><button id="motion">Start motion</button><button id="sample">Try 12 steps</button></div>
+<div class="row"><label>Next sign or turn<input id="end" maxlength="50" placeholder="Blue clock"></label></div>
+<div class="row"><label>Place type<select id="kind"><option>Junction</option><option>Corridor</option><option>Entrance</option><option>Meeting room</option><option>Door</option><option>Lift</option><option>Stairs</option><option>Reception</option><option>Office</option><option>Meeting point</option></select></label>
+<label>Steps or barriers<select id="barrier"><option>Unknown</option><option>Step seen</option><option>Level observed</option><option>Escort sign</option><option>Blocked</option></select></label></div>
+<div class="row"><label>Landmark on arrival<input id="landmark" maxlength="80" placeholder="Green sign"></label><label>As you arrive<select id="side"><option>Ahead</option><option>Left</option><option>Right</option><option>Behind</option></select></label></div>
+<div class="row"><button class="primary" id="mark">Mark segment</button><button id="undo">Undo</button></div>
+<div class="row"><button id="save">Export draft</button><button id="clear">Clear walk</button></div>
+<label>Reopen a draft for staff review<input id="upload" type="file" accept=".json,application/json"></label>
+</section>
+</div>
+<footer>One floor per survey · Optional Gemini upload · Visitor layout is schematic · Surveys are unverified</footer>
+</main>
+<script type="module">
+// viewport.js — the map's window: a world of cells seen through a box whose size is the layout's. The wheel zooms round the
+// pointer, a drag moves the view, the buttons zoom in and out, go back to 1:1, show all that has been seen and centre on the
+// hero. Centring turns following on (the hero stays in view as it walks); a drag or the wheel leaves it off until asked again.
+//
+//   const v = new Viewport(box, world, { cell: 16, focus: () => [x, y], seen: () => [x0, y0, x1, y1] | null });
+//   v.one() · v.zoomBy(±1) · v.zoomAt(±1, px, py) · v.drag(dx, dy) · v.center() · v.fit() · v.follow · v.keep()
+//
+// A zoom is whole screen pixels per cell, so neighbouring tiles never show a seam between them.
+
+const STEPS = [8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96];   // screen pixels per cell
+const KEEP = 0.2;                                            // the hero stays this far (of the box) from its edges
+const DRAG_FROM = 4;                                         // pixels: less is a click
+const FIT_MOST = 32;                                         // a level hardly seen yet is not blown up to fill the box
+
+export class Viewport {
+  constructor(box, world, { cell = 16, focus = () => null, seen = () => null, cols = () => 0, rows = () => 0 } = {}) {
+    Object.assign(this, { box, world, cell, focus, seen, cols, rows });
+    this.px = cell; this.x = 0; this.y = 0; this.follow = true;
+    this.controls();
+    if (box.addEventListener) this.pointer();
+  }
+
+  get z() { return this.px / this.cell; }
+
+  draw() {
+    this.world.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.z})`;
+    if (this.zoomLabel) this.zoomLabel.textContent = `${Math.round(this.z * 100)}%`;
+    this.followButton?.setAttribute('aria-pressed', String(this.follow));
+  }
+
+  // the box's middle always lies on the world: it can be moved anywhere to look at, and never lost
+  clamp() {
+    const axis = (at, size, box) => Math.round(Math.min(box / 2, Math.max(box / 2 - size, at)));
+    this.x = axis(this.x, this.cols() * this.px, this.box.clientWidth);
+    this.y = axis(this.y, this.rows() * this.px, this.box.clientHeight);
+  }
+
+  set(px, x = this.x, y = this.y) { this.px = px; this.x = x; this.y = y; this.clamp(); this.draw(); }
+
+  // the step `dir` away from this zoom; the cell under (bx, by) in the box stays under it
+  zoomAt(dir, bx, by) {
+    const next = (dir > 0 ? STEPS.find(s => s > this.px) : [...STEPS].reverse().find(s => s < this.px)) ?? this.px;
+    if (next === this.px) return;
+    const r = next / this.px;
+    this.set(next, bx - (bx - this.x) * r, by - (by - this.y) * r);
+  }
+
+  // the buttons: round the hero when he is followed, else round the box's middle
+  zoomBy(dir) {
+    this.zoomAt(dir, this.box.clientWidth / 2, this.box.clientHeight / 2);
+    if (this.follow) this.center();
+  }
+
+  drag(dx, dy) { this.follow = false; this.set(this.px, this.x + dx, this.y + dy); }
+
+  // the cell's middle in the box's middle
+  look(cx, cy) { this.set(this.px, this.box.clientWidth / 2 - (cx + 0.5) * this.px, this.box.clientHeight / 2 - (cy + 0.5) * this.px); }
+
+  center() {
+    this.follow = true;
+    const f = this.focus();
+    if (f) this.look(f[0], f[1]); else this.draw();
+  }
+
+  one() {
+    const f = this.follow ? null : [(this.box.clientWidth / 2 - this.x) / this.px - 0.5, (this.box.clientHeight / 2 - this.y) / this.px - 0.5];
+    this.px = this.cell;
+    if (f) this.look(f[0], f[1]); else this.center();
+  }
+
+  // all that has been seen, as large as the box allows, within the zoom steps
+  fit() {
+    const s = this.seen() || [0, 0, this.cols() - 1, this.rows() - 1], pad = 2;
+    const x0 = Math.max(0, s[0] - pad), y0 = Math.max(0, s[1] - pad), x1 = Math.min(this.cols() - 1, s[2] + pad), y1 = Math.min(this.rows() - 1, s[3] + pad);
+    const want = Math.min(this.box.clientWidth / (x1 - x0 + 1), this.box.clientHeight / (y1 - y0 + 1));
+    this.px = [...STEPS].reverse().find(p => p <= Math.min(want, FIT_MOST)) ?? STEPS[0];
+    this.follow = true;
+    this.look((x0 + x1) / 2, (y0 + y1) / 2);
+  }
+
+  // the hero walked, or the box changed: a followed hero near an edge brings the view back round him
+  keep() {
+    if (!this.follow) { this.clamp(); return this.draw(); }
+    const f = this.focus();
+    if (!f) return;
+    const w = this.box.clientWidth, h = this.box.clientHeight, sx = this.x + (f[0] + 0.5) * this.px, sy = this.y + (f[1] + 0.5) * this.px;
+    if (sx < w * KEEP || sx > w * (1 - KEEP) || sy < h * KEEP || sy > h * (1 - KEEP)) this.look(f[0], f[1]);
+    else { this.clamp(); this.draw(); }
+  }
+
+  controls() {
+    if (!this.box.ownerDocument) return;
+    const bar = this.box.ownerDocument.createElement('div');
+    bar.className = 'wm-vp'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'the map\'s view');
+    const button = (text, title, fn) => {
+      const b = this.box.ownerDocument.createElement('button');
+      b.type = 'button'; b.textContent = text; b.title = title; b.setAttribute('aria-label', title);
+      b.onclick = e => { e.stopPropagation(); fn(); };
+      bar.appendChild(b);
+      return b;
+    };
+    button('−', 'zoom out', () => this.zoomBy(-1));
+    this.zoomLabel = this.box.ownerDocument.createElement('span');
+    this.zoomLabel.className = 'wm-vp-z';
+    bar.appendChild(this.zoomLabel);
+    button('+', 'zoom in', () => this.zoomBy(1));
+    button('1:1', 'one tile pixel to one screen pixel', () => this.one());
+    button('fit', 'all that has been seen', () => this.fit());
+    this.followButton = button('◎', 'centre on the current marker', () => this.center());
+    bar.addEventListener('pointerdown', e => e.stopPropagation());
+    bar.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
+    this.box.appendChild(bar);
+  }
+
+  pointer() {
+    const box = this.box;
+    let down = null, moved = false;
+    box.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = box.getBoundingClientRect();
+      this.follow = false;
+      this.zoomAt(e.deltaY < 0 ? 1 : -1, e.clientX - r.left - box.clientLeft, e.clientY - r.top - box.clientTop);
+    }, { passive: false });
+    box.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      down = { x: e.clientX, y: e.clientY, id: e.pointerId }; moved = false;
+    });
+    box.addEventListener('pointermove', e => {
+      if (!down || e.pointerId !== down.id) return;
+      const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (!moved && Math.hypot(dx, dy) < DRAG_FROM) return;
+      if (!moved) { moved = true; box.setPointerCapture?.(e.pointerId); box.classList.add('wm-dragging'); }
+      down.x = e.clientX; down.y = e.clientY;
+      this.drag(dx, dy);
+    });
+    const up = () => { down = null; box.classList.remove('wm-dragging'); };
+    box.addEventListener('pointerup', up);
+    box.addEventListener('pointercancel', up);
+    // the click that ends a drag opens nothing
+    box.addEventListener('click', e => { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    box.addEventListener('dragstart', e => e.preventDefault());
+  }
+}
+
+// map.js — the world map (alf-demo step 3a, alfworld/docs/DEMO.md §8): one grid renderer for
+// every world, over one schema; the tileset is the only world-specific part.
+//
+//   import { WorldMap, toGrid } from './map.js';
+//   const map = new WorldMap(el, { base: { sheet, glyphs, index: [url…] }, onTask, onAttend });
+//   await map.load(url)              // the grid schema, or a semantic map (DEMO.md §3: places/things)
+//   map.delta({ agent: {pos | at, yaw, holding}, entities: [{id, pos?, tile?, items?, closed?, unseen?, gone?}],
+//               cells: [{pos, tile}], hot: [id…], cornered: id | null, task: {chain, results} })   // world/delta
+//
+// The grid: {cols, rows, cells: [[tile|null]], entities: [{id, name, pos: [x, y], tile, ch?, kind?,
+// frame?, items?, hot?}], agent: {pos, yaw?, tile?, ch?}, task: {text, goal, chain?, results?},
+// tileset: {index: [url…]}}. A tile is a GLYPH id (a number: the glyph sheet), a NAME (a string:
+// the merged index, a name's trailing digits dropped: cabinet3 → cabinet), or {t, ch}. The index
+// is the page's base (the editor's named icons) with the world's own entries merged over it, each
+// URL resolved against the file that names it; an entry with no image draws its glyph character,
+// and a name with no entry its `ch`, else its first letter: a tile never fails.
+//
+// Each entity and the agent is a focusable button named for its thing (ui_domain's JUMP labels
+// them: entries()). Hover or focus shows it in the attention slot (its picture, its frame, what is
+// in it); a click, Enter or Space opens the TASK CARD: the words the task was given in, the goal
+// atom formalization made of them, the specialist chain so far, the result lines. Arrow keys move
+// between the entities, nearest first in that direction; Escape closes the card.
+
+
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const json = async u => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); };
+const nameOf = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+// a semantic map (places with metric positions, things at places) as the grid: x and z quantized to
+// `cell` metres (the map's own `cell`, else 0.5), a place that lands on a taken cell moved to the nearest free one, things listed in
+// their place (the ones the task names make it hot); the agent quantized the same way
+export function toGrid(sem, { cell = sem.cell ?? 0.5, margin = 1 } = {}) {
+  const ps = sem.places || [], xs = ps.map(p => p.pos[0]), zs = ps.map(p => p.pos[1]);
+  const x0 = Math.min(...xs), z0 = Math.min(...zs);
+  const q = ([x, z]) => [Math.round((x - x0) / cell) + margin, Math.round((z - z0) / cell) + margin];
+  const cols = Math.round((Math.max(...xs) - x0) / cell) + 2 * margin + 1;
+  const rows = Math.round((Math.max(...zs) - z0) / cell) + 2 * margin + 1;
+  const n = Math.ceil(Math.sqrt(ps.length * 2.2));
+  const C = Math.max(cols, n), R = Math.max(rows, n), taken = new Set();
+  const free = ([x, y]) => {
+    for (let d = 0; d < C + R; d++)
+      for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) {
+        const p = [x + dx, y + dy];
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === d && p[0] >= 0 && p[1] >= 0 && p[0] < C && p[1] < R && !taken.has(p + '')) return p;
+      }
+    return [x, y];
+  };
+  const task = sem.task || {}, targets = new Set(task.targets || []), dests = new Set(task.dests || []);
+  const entities = ps.map(p => {
+    const pos = free(q(p.pos)); taken.add(pos + '');
+    const items = p.unseen ? [] : (sem.things || []).filter(t => t.at === p.id);   // view mode: what is in it, once seen
+    return { id: p.id, name: p.name || p.id, pos, tile: p.type || p.id, kind: 'place', frame: p.frame || null,
+      items: items.map(t => t.name || t.id), closed: !!p.closed, unseen: !!p.unseen,
+      hot: dests.has(p.id) || items.some(t => targets.has(t.id)) };
+  });
+  const a = sem.agent || {};
+  return { cols: C, rows: R, cells: Array.from({ length: R }, () => Array(C).fill('floor')), entities,   // the room, all seen
+    agent: { pos: a.pos ? q(a.pos) : [0, 0], yaw: a.yaw ?? null, ch: '@', name: 'the agent' },
+    task: task, tileset: sem.tileset || { index: [] }, world: sem.world, scene: sem.scene, card: sem.card || null, intro: sem.intro || '' };   // the world card (web/README)
+}
+
+export class WorldMap {
+  constructor(root, { base = {}, onTask = null, onAttend = null } = {}) {
+    Object.assign(this, { root, base, onTask, onAttend });
+    this.index = {}; this.glyphs = null; this.map = null; this.els = new Map();
+    root.classList.add('wm');
+    root.innerHTML = `<div class="wm-view"><div class="wm-world"><div class="wm-grid" aria-hidden="true"></div>
+      <div class="wm-layer" role="list" aria-label="on the map"></div></div></div>
+      <aside class="wm-attn" aria-live="polite"><span class="wm-empty">point at something on the map</span></aside>
+      <dialog class="wm-task" aria-label="the task"><div class="wm-card"></div>
+      <form method="dialog"><button class="wm-close">close</button></form></dialog>`;
+    [this.grid, this.layer] = root.querySelectorAll('.wm-grid, .wm-layer');
+    this.attn = root.querySelector('.wm-attn'); this.card = root.querySelector('.wm-task');
+    this.view = new Viewport(root.querySelector('.wm-view'), root.querySelector('.wm-world'), {
+      focus: () => this.map?.agent?.pos ?? null, seen: () => this.seen(), cols: () => this.map?.cols ?? 0, rows: () => this.map?.rows ?? 0,
+    });
+    this.layer.addEventListener('click', e => { const b = e.target.closest('.wm-ent'); if (b) this.showTask(b.dataset.id); });
+    this.layer.addEventListener('pointerover', e => { const b = e.target.closest('.wm-ent'); if (b) this.attend(b.dataset.id); });
+    this.layer.addEventListener('focusin', e => { const b = e.target.closest('.wm-ent'); if (b) this.attend(b.dataset.id); });
+    this.layer.addEventListener('keydown', e => this.key(e));
+  }
+
+  async tileset(ts, url) {
+    const at = (u, b) => new URL(u, b).href;
+    const sheet = ts.sheet ? at(ts.sheet, url) : this.base.sheet && at(this.base.sheet, location.href);
+    const glyphs = ts.glyphs ? at(ts.glyphs, url) : this.base.glyphs && at(this.base.glyphs, location.href);
+    this.sheet = sheet; this.glyphs = glyphs ? await json(glyphs) : null;
+    this.index = {};
+    const lists = [...(this.base.index || []).map(u => at(u, location.href)), ...(ts.index || []).map(u => at(u, url))];
+    for (const u of lists) {                          // later wins: the world's entries over the base
+      let idx;
+      try { idx = await json(u); } catch (e) { console.warn(`map: no tile index at ${u} (its names draw as glyphs)`); continue; }
+      for (const [k, v] of Object.entries(idx)) this.index[nameOf(k)] = { ...v, image: v.image ? at(v.image, u) : null };
+    }
+  }
+
+  // a tile as HTML: the sheet's sprite, an index image, a glyph character, never nothing
+  tile(t, ch) {
+    if (t && typeof t === 'object') return this.tile(t.t, t.ch ?? ch);
+    const g = this.glyphs;
+    if (typeof t === 'number' && g && this.sheet && t >= 0 && t < g.glyph2tile.length) {
+      const i = this.map?.raw_tiles ? t : g.glyph2tile[t], s = g.size;   // raw_tiles: t is the sheet's tile (the real game names tiles, not glyphs)
+      return `<i class="wm-sp" data-tile="${t}" style="background-image:url('${this.sheet}');background-position:-${(i % g.cols) * s}px -${Math.floor(i / g.cols) * s}px"></i>`;
+    }
+    const k = t == null ? '' : nameOf(t), e = this.index[k] || this.index[k.replace(/_?\d+$/, '')];
+    if (e?.image) return `<img class="wm-img" src="${esc(e.image)}" alt="" data-tile="${esc(k)}">`;
+    const c = e?.glyph || ch || (k ? k[0] : '?');
+    return `<b class="wm-ch ${esc(e?.color || '')}" data-tile="${esc(k)}">${esc(c)}</b>`;
+  }
+
+  async load(src, url = location.href) {
+    if (typeof src === 'string') { url = new URL(src, location.href).href; src = await json(url); }
+    const m = src.places ? toGrid(src) : src;
+    await this.tileset(m.tileset || {}, url);
+    this.map = m; this.frameBase = url;
+    this.root.style.setProperty('--cols', m.cols); this.root.style.setProperty('--rows', m.rows);
+    this.grid.innerHTML = m.cells.map((row, y) => row.map((c, x) =>
+      `<span class="wm-cell${c == null ? ' wm-void' : ''}" style="--x:${x};--y:${y}">${c == null ? '' : this.tile(c)}</span>`).join('')).join('');
+    this.layer.innerHTML = ''; this.els.clear();
+    for (const e of m.entities) this.put(e);
+    this.put({ ...m.agent, id: '@agent', name: m.agent.name || 'the agent', kind: 'agent', tile: m.agent.tile ?? null, ch: m.agent.ch || '@' });
+    this.rove(this.els.get('@agent'));
+    return m;
+  }
+
+  // the box round every cell drawn so far: [x0, y0, x1, y1], or null when nothing is
+  seen() {
+    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    this.map?.cells.forEach((row, y) => row.forEach((c, x) => { if (c != null) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }));
+    return x1 < 0 ? null : [x0, y0, x1, y1];
+  }
+
+  entity(id) { return id === '@agent' ? this.agentEnt() : this.map.entities.find(e => e.id === id); }
+  agentEnt() { return { ...this.map.agent, id: '@agent', name: this.map.agent.name || 'the agent', kind: 'agent' }; }
+  entries() { return [...this.layer.querySelectorAll('.wm-ent')]; }    // the focusable things, for the ui port's JUMP
+
+  put(e) {
+    let b = this.els.get(e.id);
+    if (!b) {
+      b = document.createElement('button');
+      b.className = 'wm-ent'; b.type = 'button'; b.tabIndex = -1; b.dataset.id = e.id; b.setAttribute('role', 'listitem');
+      this.layer.appendChild(b); this.els.set(e.id, b);
+    }
+    b.dataset.kind = e.kind || ''; b.dataset.name = e.name || e.id;
+    b.setAttribute('aria-label', (e.name || e.id) + (e.unseen ? ' (not looked into yet)' : e.items?.length ? ` (${e.items.length} in it)` : ''));
+    b.classList.toggle('wm-unseen', !!e.unseen);           // view mode: the robot has not looked into it (dashed)
+    b.classList.toggle('wm-hot', !!e.hot); b.classList.toggle('wm-agent', e.id === '@agent'); b.classList.toggle('wm-cornered', !!e.cornered);
+    b.style.setProperty('--x', e.pos[0]); b.style.setProperty('--y', e.pos[1]);
+    if (e.yaw != null) b.style.setProperty('--yaw', `${e.yaw}deg`);
+    b.innerHTML = this.tile(e.tile, e.ch) + (e.items?.length ? `<sup>${e.items.length}</sup>` : '')
+      + `<span class="wm-name">${esc(e.name || e.id)}</span>`;     // its name as text: a pick by name reads it (the ui port)
+  }
+
+  // the live state: the agent moves, entities move, change or go, cells change, the task's progress
+  delta(d) {
+    const m = this.map;
+    if (d.agent) {                                    // `at` a place: the agent stands on its cell; `holding` what it carries
+      Object.assign(m.agent, d.agent);
+      const at = d.agent.at && m.entities.find(e => e.id === d.agent.at);
+      if (at && !d.agent.pos) m.agent.pos = [...at.pos];
+      m.agent.name = 'the agent' + (m.agent.holding ? `, holding ${m.agent.holding}` : '');
+      this.put({ ...this.agentEnt(), ch: m.agent.ch || '@' });
+    }
+    for (const u of d.entities || []) {
+      const i = m.entities.findIndex(e => e.id === u.id);
+      if (u.gone) { if (i >= 0) m.entities.splice(i, 1); this.els.get(u.id)?.remove(); this.els.delete(u.id); continue; }
+      const e = i >= 0 ? Object.assign(m.entities[i], u) : (m.entities.push({ ...u }), m.entities.at(-1));
+      this.put(e);
+    }
+    for (const c of d.cells || []) {
+      m.cells[c.pos[1]][c.pos[0]] = c.tile;
+      const s = this.grid.children[c.pos[1] * m.cols + c.pos[0]];
+      if (s) { s.innerHTML = c.tile == null ? '' : this.tile(c.tile); s.classList.toggle('wm-void', c.tile == null); }
+    }
+    if (d.hot) for (const e of m.entities) { e.hot = d.hot.includes(e.id); this.els.get(e.id)?.classList.toggle('wm-hot', e.hot); }
+    if ('cornered' in d) for (const e of m.entities) {   // where the loop stopped and asks (disengagement): the place in red
+      e.cornered = e.id === d.cornered; this.els.get(e.id)?.classList.toggle('wm-cornered', e.cornered);
+    }
+    if (d.task) Object.assign(m.task, d.task);
+    if (d.agent) this.view.keep();
+    if (this.card.open && this.cardFor) this.showTask(this.cardFor);
+    const a = this.attn?.dataset.id;                  // the attention slot follows the world: its thing changed (opened, filled, moved)
+    if (a && ((a === '@agent' && d.agent) || (d.entities || []).some(u => u.id === a))) this.attend(a);
+  }
+
+  attend(id) {
+    const e = this.entity(id);
+    if (!e) return;
+    const ix = this.index[nameOf(e.tile ?? '')] || this.index[nameOf(e.tile ?? '').replace(/_?\d+$/, '')];
+    const frame = e.frame ? new URL(e.frame, this.frameBase).href : null;
+    this.attn.innerHTML = `<div class="wm-big">${this.tile(e.tile, e.ch)}</div><b>${esc(e.name || e.id)}</b>
+      <span class="wm-kind">${esc(e.kind || '')}${e.closed ? ' · closed' : ''}${e.unseen ? ' · not looked into yet' : ''}${e.hot ? ' · in the task' : ''}${e.cornered ? ' · the loop stopped here' : ''}</span>
+      ${frame ? `<img class="wm-frame" src="${esc(frame)}" alt="${esc(e.name)} as the world showed it">` : ''}
+      ${e.items?.length ? `<div class="wm-items">in it: ${e.items.map(esc).join(', ')}</div>` : ''}
+      ${ix?.source?.startsWith('http') ? `<a href="${esc(ix.source)}" target="_blank" rel="noopener">about the picture</a>` : ''}`;
+    this.attn.dataset.id = id;
+    this.onAttend?.(e);
+  }
+
+  // the task card: the original words, the goal atom, the chain, the results; what this thing is to it
+  showTask(id = '@agent') {
+    const t = this.map.task || {}, e = this.entity(id) || {}, chain = t.chain || [], res = t.results || [];
+    this.cardFor = id;
+    this.card.querySelector('.wm-card').innerHTML = `<h3>the task</h3>
+      <p class="wm-words">${t.text ? `“${esc(t.text)}”` : '<span class="wm-empty">no words: the task was not given in words</span>'}</p>
+      ${t.source ? `<p class="wm-src">${esc(t.source)}</p>` : ''}
+      <p>goal <code class="wm-goal">${esc(t.goal || '—')}</code></p>
+      ${e.id && e.id !== '@agent' ? `<p class="wm-this">${esc(e.name)}${e.hot ? ' is part of this task' : ' is not named by this task'}</p>` : ''}
+      <h4>so far</h4>${chain.length ? `<ol class="wm-chain">${chain.map(s => `<li><b>${esc(s.domain)}</b> ${esc(s.goal || '')}${s.result ? ` → <code>${esc(s.result)}</code>` : ''}</li>`).join('')}</ol>` : '<p class="wm-empty">nothing yet</p>'}
+      ${res.length ? `<h4>said</h4><ul class="wm-results">${res.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}`;
+    if (!this.card.open) this.card.showModal();
+    this.onTask?.(t, e);
+  }
+
+  // the roving focus: one entity is the tab stop; the arrows move to the nearest in their direction
+  rove(b) { for (const x of this.entries()) x.tabIndex = x === b ? 0 : -1; }
+  key(ev) {
+    const b = ev.target.closest('.wm-ent');
+    if (!b) return;
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
+    if (!dir) return;
+    ev.preventDefault();
+    const p = e => { const s = this.els.get(e)?.style; return [+s.getPropertyValue('--x'), +s.getPropertyValue('--y')]; };
+    const [x, y] = p(b.dataset.id);
+    let best = null, bd = Infinity;
+    for (const o of this.entries()) {
+      if (o === b) continue;
+      const [ox, oy] = p(o.dataset.id), dx = ox - x, dy = oy - y;
+      if (dx * dir[0] + dy * dir[1] <= 0) continue;           // not ahead
+      const d = Math.hypot(dx, dy) + 2 * Math.abs(dx * dir[1] - dy * dir[0]);
+      if (d < bd) { bd = d; best = o; }
+    }
+    if (best) { this.rove(best); best.focus(); }
+  }
+}
+
+// The detector sees acceleration including gravity, in m/s². Trial values only.
+function peakCounter() {
+  let base, previous, armed = false, last = -Infinity;
+  return (time, x, y, z) => {
+    if (![time, x, y, z].every(Number.isFinite)) return false;
+    const magnitude = Math.hypot(x, y, z);
+    if (previous === undefined || time <= previous || time - previous > 500) {
+      previous = time;
+      base = magnitude;
+      armed = false;
+      last = -Infinity;
+      return false;
+    }
+    const dt = time - previous;
+    previous = time;
+    base += (1 - Math.exp(-dt / 700)) * (magnitude - base);
+    const signal = magnitude - base;
+    if (signal < 0.3) armed = true;
+    if (!armed || signal < 1.25) return false;
+    armed = false;
+    if (time - last < 320) return false;
+    last = time;
+    return true;
+  };
+}
+
+function synthetic(count) {
+  const pulse = peakCounter();
+  let total = 0;
+  for (let t = 0; t < 500 * (count + 1); t += 20) {
+    const z = 9.81 + (t >= 500 ? 2 * Math.sin(2 * Math.PI * t / 500) : 0);
+    if (pulse(t, 0, 0, z)) total++;
+  }
+  return total;
+}
+
+// Screen up, phone top pointing forward. Map turns increase clockwise.
+function turnIntegrator(){
+  let last,angle=0,samples=0,gap=false;
+  return (time,rate)=>{
+    if(!Number.isFinite(rate) || !Number.isFinite(time)) {gap=true;return null;}
+    if(last!==undefined){
+      const dt=time-last;
+      if(dt<=0 || dt>300) gap=true;
+      else { angle-=rate*dt/1000; samples++; }
+    }
+    last=time;
+    return gap || samples<4 ? null : Math.round(((angle%360+540)%360)-180);
+  };
+}
+
+// DeviceMotionProvider. A native bridge can expose the same start(sample), stop() interface.
+function browserMotion(){
+  let epoch=0,handler;
+  function stop(){
+    epoch++;
+    if(handler)window.removeEventListener('devicemotion',handler);
+    handler=null;
+  }
+  async function start(sample){
+    stop();
+    const id=epoch;
+    if(!window.isSecureContext||!window.DeviceMotionEvent)throw Error('Motion unavailable');
+    if(typeof DeviceMotionEvent.requestPermission==='function' && await DeviceMotionEvent.requestPermission()!=='granted')throw Error('Permission denied');
+    if(id!==epoch||document.hidden)return false;
+    handler=e=>{
+      const a=e.accelerationIncludingGravity;
+      if(a&&[a.x,a.y,a.z].every(Number.isFinite))
+        sample({timestamp:e.timeStamp,acceleration:[a.x,a.y,a.z],rotationRate:e.rotationRate?.alpha});
+    };
+    window.addEventListener('devicemotion',handler);
+    return true;
+  }
+  return {start,stop};
+}
+
+const el = id => document.getElementById(id);
+// Service paths are deliberately same-origin. A standalone file never uploads.
+let service=null;
+if(['http:','https:'].includes(location.protocol)){
+  try{
+    const reply=await fetch('/mapper-api/routes',{cache:'no-store',signal:AbortSignal.timeout(4500)});
+    if(reply.ok)service=await reply.json();
+    else if(reply.status!==404)service={routes:{}};
+  } catch{service={routes:{}};}
+}
+let handoffId=0,expiryTimer;
+function resetHandoff(){
+  handoffId++;clearTimeout(expiryTimer);
+  el('phoneLink').hidden=true;el('phoneLink').removeAttribute('href');
+  el('phoneQR').removeAttribute('src');
+  el('makeQr').disabled=false;
+  el('shareNote').textContent=service?.loopback?'Local preview only. A phone needs a reachable HTTPS address.':'';
+}
+if(service){
+  el('handoff').hidden=!Object.keys(service.routes).length;
+  el('pGemini').hidden=!service.vision;
+  for(const id of ['target','plan','staff'])el(id).addEventListener(id==='target'?'change':'click',resetHandoff);
+  resetHandoff();
+  el('makeQr').onclick=async()=>{
+    resetHandoff();
+    const id=handoffId;
+    el('makeQr').disabled=true;
+    try{
+      const response=await fetch('/mapper-api/breadcrumbs',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({destination:el('target').value,revision:fixture.revision}),signal:AbortSignal.timeout(8000)});
+      if(!response.ok)throw Error();
+      const ticket=await response.json();
+      if(id!==handoffId)return;
+      el('phoneQR').src=ticket.qr;
+      el('phoneLink').href=ticket.url;
+      el('phoneLink').hidden=false;
+      el('shareNote').textContent=service.loopback?'Local preview only. Test the link here.':
+        'Scan with your camera. The link expires at '+new Date(ticket.expires*1000).toLocaleTimeString()+'.';
+      expiryTimer=setTimeout(resetHandoff,Math.max(0,Math.min(300000,ticket.expires*1000-Date.now())));
+    }catch{if(id===handoffId)el('shareNote').textContent='Cannot share this route. Refresh and check with reception.';}
+    finally{if(id===handoffId)el('makeQr').disabled=false;}
+  };
+}
+
+const routes = service?.routes || {"Birch \u00b7 Building B": {"stops": [{"x": 0, "y": 0, "label": "Reception", "floor": "G", "site": "Mill", "building": "A", "kind": "reception", "facing": "Face the blue line with the reception desk behind you.", "capacity": null, "cue": "Start at reception in building A."}, {"x": 5, "y": 0, "label": "Blue clock", "floor": "G", "site": "Mill", "building": "A", "kind": "corridor", "facing": "At the clock, face the Garden exit sign.", "capacity": null, "cue": "Follow the blue line to the clock."}, {"x": 5, "y": -4, "label": "Garden exit", "floor": "G", "site": "Mill", "building": "A", "kind": "entrance", "facing": "Face building B across the courtyard.", "capacity": null, "cue": "Follow the Garden exit signs."}, {"x": 12, "y": -4, "label": "Garden entrance", "floor": "G", "site": "Mill", "building": "B", "kind": "entrance", "facing": "Inside B, face the sign for Birch.", "capacity": null, "cue": "Cross the courtyard on the marked path to the Garden entrance of B."}, {"x": 12, "y": -7, "label": "Birch", "floor": "G", "site": "Mill", "building": "B", "kind": "meeting room", "facing": "Check the destination sign before entering.", "capacity": 14, "cue": "Follow the Birch signs to door 214."}], "seconds": 120, "revision": 12}, "Cedar \u00b7 Building A": {"stops": [{"x": 0, "y": 0, "label": "Reception", "floor": "G", "site": "Mill", "building": "A", "kind": "reception", "facing": "Face the blue line with the reception desk behind you.", "capacity": null, "cue": "Start at reception in building A."}, {"x": 5, "y": 0, "label": "Blue clock", "floor": "G", "site": "Mill", "building": "A", "kind": "corridor", "facing": "At the clock, face the East lift sign.", "capacity": null, "cue": "Follow the blue line to the clock."}, {"x": 5, "y": -4, "label": "East lift", "floor": "G", "site": "Mill", "building": "A", "kind": "lobby", "facing": "Face the lift doors. Check L1 on the panel.", "capacity": null, "cue": "Follow signs to the East lift."}, {"x": 5, "y": -4, "label": "Green landing", "floor": "L1", "site": "Mill", "building": "A", "kind": "lobby", "facing": "With the lift behind you, look for the Cedar sign.", "capacity": null, "cue": "Take the East lift to L1 at the green landing."}, {"x": 10, "y": -4, "label": "Cedar", "floor": "L1", "site": "Mill", "building": "A", "kind": "meeting room", "facing": "Check the destination sign before entering.", "capacity": 8, "cue": "Follow the Cedar signs to door 214."}], "seconds": 85, "revision": 12}, "East lift \u00b7 Building A": {"stops": [{"x": 0, "y": 0, "label": "Reception", "floor": "G", "site": "Mill", "building": "A", "kind": "reception", "facing": "Face the blue line with the reception desk behind you.", "capacity": null, "cue": "Start at reception in building A."}, {"x": 5, "y": 0, "label": "Blue clock", "floor": "G", "site": "Mill", "building": "A", "kind": "corridor", "facing": "At the clock, face the East lift sign.", "capacity": null, "cue": "Follow the blue line to the clock."}, {"x": 5, "y": -4, "label": "East lift", "floor": "G", "site": "Mill", "building": "A", "kind": "lobby", "facing": "Check the destination sign before entering.", "capacity": null, "cue": "Follow signs to the East lift."}], "seconds": 23, "revision": 12}};
+const map = new WorldMap(el('map'));
+let surveying = false, current = 0, legs = [], listening = false, epoch = 0;
+let pulse, timer, source = 'manual';
+const note = text => { el('note').textContent = text; };
+const arrows = ['→', '↓', '←', '↑'];
+const instructions = 'Choose a direction relative to the sketch. Count steps by phone or enter them manually. Stop at each turn.';
+
+function draftPoints() {
+  const points = [{x:0, y:0, label:el('origin').value.trim()}];
+  for (const leg of legs) {
+    const {x,y} = points.at(-1), n = Math.ceil(leg.steps / 2);
+    points.push({x:x+n*[1,0,-1,0][leg.heading], y:y+n*[0,1,0,-1][leg.heading], label:leg.label});
+  }
+  return points;
+}
+
+function gridFor(points, focus) {
+  const xs = points.map(p=>p.x), ys = points.map(p=>p.y);
+  const x0 = Math.min(...xs)-2, y0 = Math.min(...ys)-2;
+  const cols = Math.max(...xs)-x0+3, rows = Math.max(...ys)-y0+3;
+  const cells = Array.from({length:rows},()=>Array(cols).fill(null));
+  const entities = points.map(({x,y,label,number:i})=>({
+    id:String(i), name:label, kind:'sign', pos:[x-x0,y-y0], ch:String(i+1)
+  }));
+  let [x,y] = entities[0].pos;
+  cells[y][x] = {t:'path',ch:'·'};
+  for (const stop of entities.slice(1)) {
+    const [ex,ey] = stop.pos;
+    const dx=Math.sign(ex-x), dy=Math.sign(ey-y);
+    if (dx && dy) throw Error('A bend needs its own mark');
+    while (x!==ex || y!==ey) {
+      x+=dx; y+=dy;
+      cells[y][x] = {t:'path', ch:dx ? (dx>0?'→':'←') : (dy>0?'↓':'↑')};
+    }
+  }
+  const cursor = entities[focus];
+  return {cols, rows, cells, entities, agent:{pos:cursor.pos, ch:cursor.ch, name:cursor.name}};
+}
+
+document.body.classList.toggle('panel',window.parent!==window);
+const compact = location.hash === '#compact';
+document.body.classList.toggle('compact', compact);
+const contextKeys = ['site','building','floor','origin','reference'];
+const directions = ['right','down','left','up'];
+let fixture = Object.values(routes)[0];
+let selected = 0;
+for (const name of Object.keys(routes)) el('target').add(new Option(name,name));
+
+function chooseDestination(staff=false){
+  fixture=routes[el('target').value];
+  el('stops').replaceChildren();
+  if(!fixture){mode(staff);return;}
+  for (const [i,stop] of fixture.stops.entries()) {
+    const li = document.createElement('li'), button = document.createElement('button');
+    const num = document.createElement('em'), words = document.createElement('span'), name = document.createElement('b');
+    num.textContent = i+1;
+    name.textContent = stop.label;
+    words.append(name,stop.cue);
+    button.append(num,words);
+    button.onclick = ()=>selectStop(i);
+    li.append(button);
+    el('stops').append(li);
+  }
+  current=0;
+  mode(staff);
+}
+
+function showFacts(i) {
+  const points = surveying?draftPoints():fixture.stops;
+  const point=points[i], after=points[i+1], leg=legs[i-1];
+  selected=i;
+  el('prev').disabled=i===0;
+  el('advance').disabled=!after;
+  el('advance').textContent=surveying?'Next mark →':'Next stop →';
+  el('counter').textContent=(i+1)+' of '+points.length;
+  el('place').textContent=(i+1)+' · '+point.label;
+  el('level').textContent='Floor '+(surveying?el('floor').value:point.floor);
+  if (surveying) {
+    el('location').textContent=(el('site').value||'Site')+' · Building '+(el('building').value||'…')+' · Unreviewed';
+    el('description').textContent=leg?leg.kind+' · '+leg.steps+' steps · '+leg.barrier:'Start of survey';
+    const outgoing=legs[i];
+    const turn = leg && outgoing ? ['Continue','Turn right','Turn back','Turn left'][(outgoing.heading-leg.heading+4)%4] : 'Start';
+    el('facing').textContent='↑ Map up toward '+(el('reference').value||'a fixed sign')+
+      (outgoing?' · '+turn+' '+arrows[outgoing.heading]+' toward '+outgoing.label+' ('+outgoing.steps+' steps recorded)':'');
+    el('next').textContent=leg?.landmark?'On arrival · '+leg.landmark+' · '+leg.side:
+      'No landmark recorded for this mark.';
+  } else {
+    el('location').textContent=point.site+' · Building '+point.building+' · '+point.floor;
+    el('description').textContent=point.kind+(point.capacity?' · '+point.capacity+' seats':'')+(service && !service.demo?' · Step-free':' · Step-free example');
+    el('facing').textContent=point.facing;
+    el('next').textContent=after?'Next · '+after.cue:'Destination reached on the sketch.';
+  }
+}
+
+function selectStop(i) {
+  if (surveying) { showFacts(i); draw(); return; }
+  const changed=!map.map?.entities.some(e=>e.id===String(i));
+  current=i;
+  if (changed) { draw(); return; }
+  const point=map.map.entities.find(e=>e.id===String(i));
+  map.delta({agent:{pos:point.pos,ch:String(i+1)}});
+  map.els.get('@agent').setAttribute('aria-label',fixture.stops[i].label);
+  for (const [j,button] of [...el('stops').querySelectorAll('button')].entries()) {
+    button.classList.toggle('current',j===i);
+    button.setAttribute('aria-current',j===i?'step':'false');
+  }
+  showFacts(i);
+}
+
+map.showTask = id => selectStop(id==='@agent'?selected:Number(id));
+el('target').onchange=()=>chooseDestination(false);
+el('prev').onclick=()=>selectStop(selected-1);
+el('advance').onclick=()=>selectStop(selected+1);
+
+// Turns are relative to the last arrival, even when a previous mark is selected for review.
+function showTurns() {
+  const last = legs.at(-1);
+  el('turns').hidden = !last;
+  if (!last) return;
+  const offset = (Number(el('heading').value)-last.heading+4)%4;
+  for (const button of el('turns').querySelectorAll('button'))
+    button.setAttribute('aria-pressed',String(Number(button.dataset.turn)===offset));
+}
+el('heading').onchange=showTurns;
+for (const button of el('turns').querySelectorAll('button')) button.onclick=()=>{
+  if (!legs.length || listening) return;
+  el('heading').value=String((legs.at(-1).heading+Number(button.dataset.turn))%4);
+  showTurns();
+};
+
+async function draw() {
+  showTurns();
+  const points = surveying?draftPoints():fixture.stops;
+  // A route may return to a previous level through a different landing.
+  let lo=0,hi=points.length;
+  if(!surveying){
+    lo=current;hi=current+1;
+    while(lo>0&&points[lo-1].floor===points[current].floor)lo--;
+    while(hi<points.length&&points[hi].floor===points[current].floor)hi++;
+  }
+  const visible=points.map((p,i)=>({...p,number:i})).slice(lo,hi);
+  const i = surveying?Math.min(selected,points.length-1):current;
+  for (const id of contextKeys) el(id).disabled=!!legs.length;
+  el('save').disabled = el('undo').disabled = !legs.length;
+  el('choice').hidden=surveying;
+  el('itinerary').hidden=surveying && !legs.length;
+  el('log').replaceChildren();
+  if (surveying && legs.length) {
+    const list = document.createElement('ol');
+    for (const [n,point] of points.entries()) {
+      const row = document.createElement('li'), leg=legs[n-1];
+      const button=document.createElement('button');
+      button.textContent = point.label + (leg?' · '+arrows[leg.heading]+' '+leg.steps+' steps · '+leg.source:'');
+      button.onclick=()=>selectStop(n);
+      row.append(button);
+      list.append(row);
+    }
+    el('log').append(list);
+  }
+  await map.load(gridFor(visible,visible.findIndex(p=>p.number===i)));
+  map.view.fit();
+  if (surveying) showFacts(i);
+  else selectStop(current);
+}
+
+for(const id of contextKeys) el(id).oninput=()=>draw();
+
+
+function stop() {
+  epoch++;
+  clearTimeout(timer);
+  window.removeEventListener('devicemotion',onMotion);
+  listening=false;
+  el('motion').textContent='Start motion';
+  for (const id of ['sample','steps','heading','turns','mark']) el(id).disabled=false;
+}
+
+function mode(staff) {
+  stop();
+  surveying=staff;
+  selected=staff?legs.length:current;
+  el('visitor').setAttribute('aria-pressed',String(!staff));
+  el('staff').setAttribute('aria-pressed',String(staff));
+  el('survey').hidden=!staff;
+  el('directions').hidden=staff||!fixture;
+  el('classic').firstElementChild.hidden=!staff&&!fixture;
+  if(!staff&&!fixture){
+    el('tag').textContent='Visitor routes';
+    el('title').textContent='No current route';
+    el('subtitle').textContent='Please check with reception or refresh the page.';
+    return;
+  }
+  el('map').classList.toggle('draft',staff);
+  el('tag').textContent=staff?'Staff experiment · Unpublished':(service && !service.demo?'Visitor route · Revision ':'Example office · Revision ')+fixture.revision;
+  el('title').textContent=staff?'Sketch a walk':fixture.stops[0].label+' to '+fixture.stops.at(-1).label;
+  el('subtitle').textContent=staff?'One square per two steps, rounded up. Mark signs and turns only while stopped.':
+    'Step-free · '+fixture.seconds+' sec estimated · Choose a sign to see its orientation cue.';
+  el('focus').textContent=staff?'Selected mark':'Selected stop';
+  el('trail').textContent=staff?'Draft walk':service && !service.demo?'Visitor route':'Checked example';
+  el('color').style.background=staff?'#ffcb90':'#abf3d9';
+  note(instructions);
+  draw();
+}
+
+function onMotion(event) {
+  const a=event.accelerationIncludingGravity;
+  if (!listening || !a || ![a.x,a.y,a.z].every(Number.isFinite)) return;
+  clearTimeout(timer);
+  timer=setTimeout(()=>{stop(); note('No recent samples. Check the count or type steps.');},3500);
+  if (pulse(event.timeStamp,a.x,a.y,a.z)) el('steps').value=Number(el('steps').value)+1;
+  if (Number(el('steps').value)>=200) { stop(); note('Segment limit reached. Mark a sign before continuing.'); }
+}
+
+el('motion').onclick=async()=>{
+  if (listening) { stop(); note('Check the step estimate and enter the sign you reached.'); return; }
+  const token=++epoch;
+  try {
+    if (!window.isSecureContext || !window.DeviceMotionEvent) throw Error();
+    if (typeof DeviceMotionEvent.requestPermission==='function' &&
+        await DeviceMotionEvent.requestPermission()!=='granted') throw Error();
+    if (epoch!==token || document.hidden || !surveying) return;
+    pulse=peakCounter();
+    listening=true;
+    source='motion';
+    el('steps').value=0;
+    el('motion').textContent='Stop motion';
+    for (const id of ['sample','steps','heading','turns','mark']) el(id).disabled=true;
+    note('Counting locally. Hold the phone steady. Stop motion when you reach the next sign.');
+    window.addEventListener('devicemotion',onMotion);
+    timer=setTimeout(()=>{stop(); note('No sensor samples. Type steps manually or try an HTTPS page on your phone.');},3500);
+  } catch {
+    if (epoch===token) {stop(); note('Motion unavailable. Use HTTPS on a phone with permission, or type the step count.');}
+  }
+};
+el('steps').oninput=()=>{source='manual';};
+el('sample').onclick=()=>{
+  source='synthetic';
+  for (const [k,v] of Object.entries({site:'Mill',building:'A',reference:'Garden exit'}))
+    if (!el(k).value.trim()) el(k).value=v;
+  el('steps').value=synthetic(12);
+  if (!el('end').value) el('end').value=legs.length?'Turn '+(legs.length+1):'Blue clock';
+  note('Simulated acceleration only. Mark the segment to see the sketch.');
+};
+el('mark').onclick=()=>{
+  stop();
+  const steps=Number(el('steps').value), label=el('end').value.trim();
+  if (!label || contextKeys.some(id=>!el(id).value.trim()) ||
+      !Number.isInteger(steps) || steps<1 || steps>200) return note('Enter the site, building, floor, up reference, both signs and 1–200 steps.');
+  if (legs.reduce((n,l)=>n+l.steps,0)+steps>400 || legs.length>=24)
+    return note('Export this walk first. A sketch holds up to 24 segments or 400 steps.');
+  legs.push({label,steps,heading:Number(el('heading').value),source,kind:el('kind').value,
+    barrier:el('barrier').value,landmark:el('landmark').value.trim(),side:el('side').value});
+  selected=legs.length;
+  el('landmark').value=''; el('barrier').selectedIndex=0; el('side').selectedIndex=0; el('kind').selectedIndex=0;
+  source='manual';
+  el('end').value=''; el('steps').value=0;
+  note('Marked locally. A crossing on the sketch does not confirm a junction.');
+  draw();
+};
+el('undo').onclick=()=>{
+  stop();
+  const leg=legs.pop();
+  if (leg) {
+    selected=legs.length;
+    for (const id of ['kind','barrier','landmark','side']) el(id).value=leg[id];
+    el('end').value=leg.label; el('steps').value=leg.steps;
+    el('heading').value=leg.heading; source=leg.source;
+    note('Last segment removed. Adjust it and mark again.');
+    draw();
+  }
+};
+el('clear').onclick=()=>{
+  stop();
+  legs=[]; selected=0; el('steps').value=0; el('end').value=''; source='manual';
+  for(const id of [...contextKeys,'landmark']) el(id).value=el(id).defaultValue;
+  for(const id of ['heading','kind','side','barrier']) el(id).selectedIndex=0;
+  note(instructions); draw();
+};
+el('save').onclick=()=>{
+  const draft={format:'nina.walk/1',state:'unreviewed',...Object.fromEntries(contextKeys.map(id=>[id,el(id).value.trim()])),
+    legs:legs.map(l=>({...l,heading:directions[l.heading]}))};
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));
+  link.download='office-walk-draft.json'; link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  note('Export requested for marked segments only. Check your downloads.');
+};
+el('visitor').onclick=()=>mode(false);
+el('staff').onclick=()=>mode(true);
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) {stop();note('Motion stopped. Check the count before continuing.');}
+});
+window.addEventListener('pagehide',stop);
+window.addEventListener('resize',()=>{if (map.map) map.view.fit();});
+el('upload').onchange=async e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if (!file) return;
+  stop();
+  if (legs.length) return note('Export and clear the current walk before opening a draft.');
+  try {
+    if (file.size>65536) throw Error();
+    const d=JSON.parse(await file.text());
+    const textOK=(v,n)=>typeof v==='string' && v.length<=n && v.trim().length>0;
+    if (d.format!=='nina.walk/1' || d.state!=='unreviewed' || !Array.isArray(d.legs) ||
+        d.legs.length<1 || d.legs.length>24 || contextKeys.some(k=>!textOK(d[k],el(k).maxLength))) throw Error();
+    const loaded=d.legs.map(({label,steps,heading,source,kind,barrier,landmark,side})=>{
+      const valid=(id,v)=>[...el(id).options].some(o=>o.value===v);
+      if (!textOK(label,50) || !Number.isInteger(steps) || steps<1 || steps>200 ||
+          !directions.includes(heading) || !['motion','manual','synthetic'].includes(source) ||
+          !valid('kind',kind) || !valid('barrier',barrier) || !valid('side',side) ||
+          typeof landmark!=='string' || landmark.length>80) throw Error();
+      return {label,steps,heading:directions.indexOf(heading),source,kind,barrier,landmark,side};
+    });
+    if (loaded.reduce((total,l)=>total+l.steps,0)>400 || !surveying || legs.length) throw Error();
+    for(const id of contextKeys) el(id).value=d[id];
+    legs=loaded; selected=0; el('heading').value=String(legs.at(-1).heading);
+    note('Unverified draft. Select a mark to check its facts on site.');
+    draw();
+  } catch { note('Could not read this as an unverified Nina walk.'); }
+};
+window.addEventListener('message',e=>{
+  if(e.source===parent && e.origin===location.origin && e.data==='mapper:pause') {
+    stop(); note('Motion paused while the map was away. Check the count.');
+  }
+});
+chooseDestination(location.hash==='#survey');
+
+// Plan coordinates are integer cell centres, x right and y down. No diagonals.
+const floorAxes = [[1,0],[0,1],[-1,0],[0,-1]];
+const passable = (grid,x,y) => ['.','+'].includes(grid[y]?.[x]);
+// Compare the whole sequence on every new leg. A later turn can move an earlier bend.
+function matchWalk(grid,start,scale,segments) {
+  if(!start || !passable(grid,...start) || !(scale>0)) return [];
+  let paths=[{points:[start],score:0}];
+  for(const leg of segments){
+    const candidates=[];
+    const expected=leg.steps*scale;
+    const tolerance=Math.max(1.05,expected*.28);
+    for(const path of paths){
+      const [x,y]=path.points.at(-1);
+      const heading=path.heading===undefined?leg.angle:path.heading*90+leg.angle;
+      for(const [h,[dx,dy]] of floorAxes.entries()){
+        const error=Math.abs(((heading-h*90+540)%360)-180);
+        if(error>60) continue;
+        for(let distance=1; distance<=expected+tolerance; distance++){
+          const point=[x+dx*distance,y+dy*distance];
+          if(!passable(grid,...point)) break;
+          if(Math.abs(distance-expected)>tolerance || (leg.pin && !sameCell(leg.pin,point))) continue;
+          const score=path.score+((distance-expected)/tolerance)**2+(error/40)**2;
+          candidates.push({points:[...path.points,point],score,heading:h});
+        }
+      }
+    }
+    // Preserve more than one history at a cell, so an ambiguous approach stays visible.
+    const counts=new Map();
+    paths=[];
+    for(const p of candidates.sort((a,b)=>a.score-b.score)){
+      const k=p.points.at(-1).join(',')+':'+p.heading;
+      const n=counts.get(k)||0;
+      if(n===2) continue;
+      counts.set(k,n+1);
+      paths.push(p);
+      if(paths.length>=96) break;
+    }
+    if(!paths.length) break;
+  }
+  return paths;
+}
+const sameCell=(a,b)=>a[0]===b[0] && a[1]===b[1];
+function traceCells(points) {
+  const cells=[points[0]];
+  for(let i=1;i<points.length;i++){
+    let [x,y]=points[i-1];
+    const [ex,ey]=points[i], dx=Math.sign(ex-x), dy=Math.sign(ey-y);
+    if(dx && dy) throw Error('Diagonal leg');
+    while(x!==ex || y!==ey) { x+=dx; y+=dy; cells.push([x,y]); }
+  }
+  return cells;
+}
+
+function checkFloor(d){
+  const require=ok=>{if(!ok) throw Error('Invalid floor draft');};
+  const text=(s,n)=>typeof s==='string' && s.length<=n;
+  require(d.format==='nina.floor/1' && d.state==='unreviewed' && text(d.name,70) &&
+    (d.metres===null || (Number.isFinite(d.metres) && d.metres>=.05 && d.metres<=2)) &&
+    ['picture','sample','reference'].includes(d.source) && Array.isArray(d.grid) &&
+    d.grid.length>=4 && d.grid.length<=80 && d.grid[0].length>=8 && d.grid[0].length<=64 &&
+    d.grid.every(r=>typeof r==='string' && r.length===d.grid[0].length && !/[^#.+?]/.test(r)));
+  for(const k of ['site','building','floor','up'])require(text(d[k]??'',k==='up'?100:50));
+  const validPoint=p=>Array.isArray(p) && p.length===2 && p.every(Number.isInteger) && passable(d.grid,...p);
+  const validScale=s=>Number.isFinite(s) && s>=.1 && s<=12;
+  require(Array.isArray(d.labels) && d.labels.length<=60 &&
+    d.labels.every(l=>validPoint(l.point) && text(l.label,50) && text(l.cue,100)));
+  require(Array.isArray(d.walks) && d.walks.length<=30);
+  function check(w,saved){
+    require(validScale(w.scale) && Array.isArray(w.legs) && w.legs.length<=24 &&
+      (validPoint(w.start) || (!saved && !w.legs.length && w.start===null)));
+    for(const [i,l] of w.legs.entries()){
+      require(Number.isInteger(l.steps) && l.steps>=1 && l.steps<=200 &&
+        Number.isInteger(l.angle) && (i?Math.abs(l.angle)<=180:[0,90,180,270].includes(l.angle)) &&
+        ['motion','manual','synthetic'].includes(l.source) && text(l.label,50) && text(l.cue,100) &&
+        (l.pin===null || validPoint(l.pin)));
+    }
+    if(saved){
+      require(w.legs.length && Array.isArray(w.points) && w.points.length===w.legs.length+1 && w.points.every(validPoint));
+      const constrained=w.legs.map((l,i)=>({...l,pin:w.points[i+1]}));
+      require(w.legs.every((l,i)=>!l.pin || sameCell(l.pin,w.points[i+1])) &&
+        sameCell(w.start,w.points[0]) && matchWalk(d.grid,w.start,w.scale,constrained).length);
+    }
+  }
+  check(d.active,false);
+  for(const w of d.walks) check(w,true);
+  return d;
+}
+
+// Floor scans use the source as measurements only. x,y are in the upright
+// plan, before trimming. dir counts quarter turns clockwise from the photo.
+function scanGrid(image,dir,crop,pitch,ink=22){
+  const W=image.width,H=image.height;
+  const [left,top,right,bottom]=crop;
+  const cols=Math.ceil((right-left)/pitch),rows=Math.ceil((bottom-top)/pitch);
+  if(cols<8 || rows<4 || cols>64 || rows>80 || pitch<3) throw Error('Try a different cell size or crop. Use 8–64 columns and 4–80 rows.');
+  const sample=(x,y)=>{
+    const i= Math.floor(x)+left,j=Math.floor(y)+top;
+    const k=4*[j*W+i,(H-1-i)*W+j,(H-1-j)*W+W-1-i,i*W+W-1-j][dir];
+    return (image.data[k]+2*image.data[k+1]+image.data[k+2])*.25;
+  };
+  // Look for long, dark strokes in two orientations. A line may drift
+  // by a few percent on a phone photo. Ignore isolated text and numbers.
+  const grid=Array.from({length:rows},()=>Array(cols).fill('.'));
+  const cutoff=85+ink*2;
+  for(const vertical of [true,false]){
+    const width=vertical?bottom-top:right-left, height=vertical?right-left:bottom-top;
+    const threshold=Math.max(8,Math.round(pitch*1.65));
+    for(const slope of [-.04,-.02,0,.02,.04]){
+      for(let a=-Math.ceil(width*.05);a<height+width*.05;a++){
+        let first=-1,last=-1,count=0;
+        for(let b=0;b<=width+3;b++){
+          const v=Math.floor(a+slope*b);
+          const dark=b<width && v>0 && v<height-1 && (vertical?sample(v,b):sample(b,v))<cutoff;
+          if(dark){
+            if(first<0) first=b;
+            count++;last=b;
+          }else if(first>=0 && b-last>=3){
+            if(last-first+1>=threshold && count>=(last-first+1)*.68){
+              for(let k=first;k<=last;k++){
+                const ii=Math.floor(k/pitch),jj=Math.floor((a+slope*k)/pitch);
+                if(vertical) grid[ii][jj]='#'; else grid[jj][ii]='#';
+              }
+            }
+            first=-1;count=0;
+          }
+        }
+      }
+    }
+  }
+  return grid.map(r=>r.join(''));
+}
+
+// Retain small walls attached to the structure, suppress isolated lettering.
+function suppressSpecks(grid){
+  const cells=grid.map(r=>[...r]), seen=new Set();
+  for(let y=0;y<cells.length;y++)for(let x=0;x<cells[y].length;x++){
+    if(cells[y][x]!=='#' || seen.has(x+','+y))continue;
+    const queue=[[x,y]];
+    seen.add(x+','+y);
+    for(const [a,b] of queue)for(const [dx,dy] of floorAxes){
+      const p=[a+dx,b+dy];
+      if(cells[p[1]]?.[p[0]]!=='#'||seen.has(p.join()))continue;
+      queue.push(p);seen.add(p.join());
+    }
+    if(queue.length<8) for(const [a,b] of queue)cells[b][a]='.';
+  }
+  return cells.map(r=>r.join(''));
+}
+function toWorldMap(floor){
+  const {grid,labels}=floor;
+  const cells=grid.map((row,y)=>[...row].map((c,x)=>{
+    if(c==='?')return null;
+    if(c==='#'){
+      const vertical=[grid[y-1]?.[x],grid[y+1]?.[x]].every(v=>v==='#'||v==='+');
+      return {t:'wall',ch:vertical?'|':'-'};
+    }
+    return c==='+'?{t:'door',ch:'+'}:{t:'floor',ch:'.'};
+  }));
+  const entities=labels.map((l,i)=>({name:l.label,pos:l.point,id:'label'+i,kind:'place',ch:String(i+1)}));
+  const pos=floor.active.start;
+  const agent=pos?{pos,ch:'@',name:'Start'}:null;
+  return {world:'mapper',level:floor.name,cols:grid[0].length,rows:grid.length,cells,entities,agent,
+    state:'unreviewed',metres_per_cell:floor.metres,tileset:{index:[]},
+    site:floor.site||'',building:floor.building||'',floor:floor.floor||'',up:floor.up||''};
+}
+
+function asciiMap(floor){
+  const world=toWorldMap(floor);
+  const rows=world.cells.map(row=>row.map(c=>c?.ch||' '));
+  if(world.agent){const [x,y]=world.agent.pos;rows[y][x]='@';}
+  return rows.map(r=>r.join('')).join('\n')+'\n';
+}
+
+// Compact exchange format for hand entry or LLM transcription.
+// Boxes include their wall centres. Adjacent boxes share a boundary.
+function compileReference(r){
+  const check=(v,msg)=>{if(!v)throw Error(msg);};
+  const text=(s,n)=>typeof s==='string' && s.length<=n && !!s.trim();
+  check(r?.format==='nina.plan/1' && r.state==='unreviewed','Expected an unreviewed nina.plan/1 reference.');
+  check(Number.isInteger(r.cols)&&r.cols>=8&&r.cols<=64&&Number.isInteger(r.rows)&&r.rows>=4&&r.rows<=80,'Grid limits are 8–64 columns, 4–80 rows.');
+  check(Number.isFinite(r.metres)&&r.metres>=.05&&r.metres<=2,'Give metres per cell, from 0.05 to 2.');
+  check(Array.isArray(r.spaces)&&r.spaces.length>=1&&r.spaces.length<=60&&Array.isArray(r.openings)&&r.openings.length<=100,'Check spaces and openings.');
+  const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isInteger)&&p[0]>=0&&p[0]<r.cols&&p[1]>=0&&p[1]<r.rows;
+  const g=Array.from({length:r.rows},()=>Array(r.cols).fill('?')),labels=[];
+  for(const [i,s] of r.spaces.entries()){
+    check(Array.isArray(s.box)&&s.box.length===4&&text(s.label,50)&&typeof s.cue==='string'&&s.cue.length<=100,'Check box, label and cue of space '+(i+1));
+    const [x,y,X,Y]=s.box;
+    check(point([x,y])&&point([X,Y])&&X-x>=2&&Y-y>=2,'Invalid bounds for '+s.label);
+    for(let b=y;b<=Y;b++)for(let a=x;a<=X;a++){
+      const wall=b===y||b===Y||a===x||a===X;
+      check(g[b][a]==='?'||(wall&&g[b][a]==='#'),'Conflicting boxes at '+s.label+' ['+a+','+b+']');
+      g[b][a]=wall?'#':'.';
+    }
+    const p=s.point??[Math.floor((x+X)/2),Math.floor((y+Y)/2)];
+    check(point(p)&&p[0]>x&&p[0]<X&&p[1]>y&&p[1]<Y,'Label outside '+s.label);
+    labels.push({label:s.label,point:p,cue:s.cue});
+  }
+  for(const [i,o] of r.openings.entries()){
+    const msg='Opening '+(i+1)+' must lie on a shared wall with floor on both sides.';
+    check(Array.isArray(o)&&o.length===4,msg);
+    const [x,y,X,Y]=o;
+    check(point([x,y])&&point([X,Y])&&x<=X&&y<=Y&&(x===X||y===Y),msg);
+    for(let b=y;b<=Y;b++)for(let a=x;a<=X;a++){
+      check(g[b][a]==='#'&&((g[b][a-1]==='.'&&g[b][a+1]==='.')||
+        (g[b-1]?.[a]==='.'&&g[b+1]?.[a]==='.')),msg);
+      g[b][a]='+';
+    }
+  }
+  check(point(r.start)&&g[r.start[1]][r.start[0]]==='.', 'Place start inside a room.');
+  check(text(r.name,70)&&text(r.up,100),'Give a name and a reference for up.');
+  const context={};
+  for(const k of ['site','building','floor']){
+    check(typeof r[k]==='string'&&r[k].length<=50,'Check '+k);context[k]=r[k];
+  }
+  return checkFloor({format:'nina.floor/1',state:'unreviewed',source:'reference',...context,up:r.up,
+    name:r.name,metres:r.metres,grid:g.map(row=>row.join('')),labels,walks:[],
+    active:{start:r.start,scale:Math.min(12,Math.round(.7/r.metres*1000)/1000),legs:[]}});
+}
+
+// Floor studio is local to this browser tab. The public route panel reads none of its state.
+function floorStudio(){
+  const view=new WorldMap(el('floorMap'));
+  const info=s=>el('pNote').textContent=s;
+  const summary=s=>el('pReadout').textContent=s;
+  const valid=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
+  const number=id=>Number(el(id).value);
+  const blank=(start=null,scale=1)=>({start,scale,legs:[]});
+  const fresh=(grid,source,name,metres=null)=>({format:'nina.floor/1',state:'unreviewed',source,name,metres,
+    grid,labels:[],walks:[],active:blank(null,metres?Math.min(12,Math.round(.7/metres*1000)/1000):1)});
+  let d, modeName='Setup', undo=[], rank=0, options=[], pin=false, firstTap=null, labelPoint;
+  let picture=null, dir=0, crop, ref, action='', taps=[], overlay='', ticks=0, recording=false, stopTimer;
+  let stepSource='manual',turn,pulse,rotation=null,loading=0;
+  let dirty=false;
+  const leaveOK=()=>!dirty || confirm('Replace this local floor draft? Export it first to keep a copy.');
+  const visible=()=>!el('floorStudio').hidden;
+  const showPhoto=on=>{
+    el('floorMap').classList.toggle('comparing',on);
+    el('pPhoto').setAttribute('aria-pressed',String(on));
+    view.view.world.style.backgroundImage=on?'url('+overlay+')':'';
+  };
+  function resetInput(){
+    el('pSteps').value=''; el('pAngle').value=0;
+    el('pLabel').value='';el('pCue').value='';stepSource='manual';pin=false;
+  }
+  function page(name){
+    halt();
+    modeName=name;pin=false; firstTap=null;action='';taps=[];
+    for(const id of ['Setup','Walk','Files']){
+      el('p'+id+'Area').hidden=id!==name;
+      el('p'+id).setAttribute('aria-pressed',String(id===name));
+    }
+    info({Setup:'Load a picture, or try the sample. Choose a tool and tap the grid to refine it.',
+      Walk:'Set your initial direction. Match one straight leg at a time. Tap a label for its cue.',
+      Files:'Local, unreviewed drafts only. Export before closing this page.'}[name]);
+    render();
+  }
+  function install(draft,url=''){
+    d=checkFloor(draft);refreshContext();undo=[];rank=0;dirty=false;overlay=url;
+    el('pName').value=d.name;el('pScale').value=d.active.scale;
+    el('pTool').value='start';el('pEdit').hidden=true;
+    el('pPhoto').disabled=!url;showPhoto(false);
+    el('pDemo').hidden=d.source!=='sample';
+    resetInput();page('Setup');render(true);
+  }
+  function forgetImage(){
+    loading++;picture?.close();picture=null;
+    el('pCanvas').width=1;el('pCalibration').hidden=true;el('pCols').disabled=false;
+  }
+  function sample(){
+    forgetImage();
+    const g=Array.from({length:15},(_,y)=>Array.from({length:25},(_,x)=>{
+      if(!x || x===24 || !y || y===14)return '#';
+      if(y===8)return x===12||x===20?'+':'#';
+      if(y<8 && x===16)return y===4?'+':'#';
+      return '.';
+    }).join(''));
+    const f=fresh(g,'sample','Sample apartment',.5);
+    f.active=blank([3,11],1);
+    f.labels=[{point:[3,11],label:'Entrance',cue:'Face along the hall.'}];
+    install(f);
+  }
+  function pickLabel(l){
+    summary(l.label+' · ['+l.point+'] · '+(l.cue||'No cue yet'));
+    if(modeName==='Setup'){
+      el('pTool').value='label';editLabel(l.point);
+    }
+    view.view.look(...l.point);
+  }
+  const button=(parent,text,fn)=>{
+    const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);return b;
+  };
+  let renderId=0;
+  async function render(fit=false){
+    const stamp=++renderId;
+    const a=d.active, n=a.legs.length;
+    el('pOrientation').textContent=[d.site,d.building,d.floor,d.up?'↑ '+d.up:''].filter(Boolean).join(' · ');
+    options=matchWalk(d.grid,a.start,a.scale,a.legs);
+    if(!options[rank])rank=0;
+    const path=options[rank];
+    el('pHeading').textContent=(d.name||'Floor')+' · '+d.grid[0].length+' × '+d.grid.length+
+      (d.metres?' · '+d.metres+' m/cell':' · unscaled');
+    el('pFirst').hidden=!!n;el('pRelative').hidden=!n;
+    el('pKeep').disabled=!n||!path||recording;
+    el('pMatches').hidden=!n||!path||modeName!=='Walk';
+    el('pBack').disabled=!rank; el('pForward').disabled=rank>=options.length-1;
+    el('pRank').textContent='Match '+(rank+1)+' / '+options.length;
+    el('pUndo').disabled=!n||recording;el('pRevert').disabled=!undo.length;
+    el('pWorld').disabled=!a.start;
+    const list=el('pList'), history=el('pHistory');
+    list.replaceChildren();history.replaceChildren();
+    for(const l of d.labels)button(list,l.label,()=>pickLabel(l));
+    const m=toWorldMap(d);
+    const pos=path?.points.at(-1)||a.start;
+    m.agent={pos:pos||[0,0],ch:'@',name:n?'Proposed end':'Walk start'};
+    for(const [i,l] of a.legs.entries()){
+      const point=path?.points[i+1];
+      const b=button(list,(i+1)+' · '+(l.label||'Bend')+' · '+l.steps+' steps · '+l.angle+'°'+
+        (l.pin?' · pinned':''),()=>{
+        summary((l.label||'Bend')+' · '+(point?'['+point+']':'no fit')+' · '+(l.cue||'No arrival cue'));
+        if(point)view.view.look(...point);
+      });
+      if(i+1===n)b.className='active';
+      if(point)m.entities.push({pos:point,id:'leg'+i,name:l.label||'Bend',ch:String(i+1)});
+    }
+    for(const [i,w] of d.walks.entries()){
+      const row=document.createElement('p');history.append(row);
+      row.append('Walk '+(i+1)+' · ');
+      for(const [j,l] of w.legs.entries())button(row,l.label||'Bend '+(j+1),()=>{
+        const p=w.points[j+1]; view.view.look(...p);
+        summary((l.label||'Bend')+' · ['+p+'] · '+(l.cue||'No cue')+' · '+l.steps+' steps · '+l.source);
+      });
+      button(row,'Remove',()=>{
+        if(!confirm('Remove this walk from the local draft?'))return;
+        d.walks.splice(i,1);undo=[];dirty=true;render();
+      });
+    }
+    if(!n)summary((a.start?'Start ['+a.start+']':'Set the start on a floor cell')+' · '+a.scale+' cells/step · '+
+      d.labels.length+' labels · '+d.walks.length+' saved walks · Unreviewed');
+    else if(!path)summary('No fit. Check the last turn, scale, count or wall. Undo the leg to correct it.');
+    else summary((a.legs.at(-1).label||'End')+' · ['+pos+'] · '+(a.legs.at(-1).cue||'No cue')+
+      (options.length>1?' · Several fits. Compare or pin the end.':' · One fit in search. Verify on site.'));
+    await view.load(m);
+    if(stamp!==renderId)return;
+    view.els.get('@agent').style.display=pos?'':'none';
+    const cells=view.grid.children,cell=([x,y])=>cells[y*m.cols+x];
+    d.grid.forEach((row,y)=>[...row].forEach((v,x)=>{
+      const c=cell([x,y]);
+      c.classList.add(({'#':'wall','+':'door','?':'outside','.':'open'})[v]);
+      c.title=x+', '+y;
+    }));
+    for(const w of d.walks)for(const p of traceCells(w.points))cell(p).classList.add('walked');
+    if(path)for(const p of traceCells(path.points))cell(p).classList.add('proposed');
+    if(fit)view.view.fit();
+  }
+  function editLabel(p){
+    labelPoint=p;
+    const l=d.labels.find(l=>sameCell(l.point,p));
+    el('pEdit').hidden=false;
+    el('pPlace').value=l?.label||'';el('pLandmark').value=l?.cue||'';
+    info('Editing ['+p+']. Enter a name and a cue. An empty name removes the label.');
+  }
+  function edit(fn){
+    const previous=structuredClone(d);
+    fn();
+    try{checkFloor(d);}catch{
+      d=previous;info('This would invalidate a label, start or saved walk. Move or remove it first.');return;
+    }
+    undo.push(previous);if(undo.length>40)undo.shift();
+    dirty=true;rank=0;render();
+  }
+  function tap(p){
+    const tool=el('pTool').value,open=passable(d.grid,...p);
+    if(recording)return;
+    if(pin && d.active.legs.length){
+      if(!open)return info('Pin a possible floor cell.');
+      const a=structuredClone(d.active);
+      a.legs.at(-1).pin=p;
+      if(!matchWalk(d.grid,a.start,a.scale,a.legs).length)return info('No fit at this cell. Try another point or correct the leg.');
+      d.active=a;dirty=true;pin=false;rank=0;render();info('End pinned.');return;
+    }
+    if(modeName!=='Setup'){
+      const l=d.labels.find(l=>sameCell(l.point,p));
+      if(l)pickLabel(l);
+      else summary('Cell ['+p+'] · '+(open?'Possible floor':'Wall or unknown'));
+      return;
+    }
+    if(['start','label','scale'].includes(tool)&&!open)return info('Choose an open cell or correct the wall first.');
+    if(tool==='label')return editLabel(p);
+    if(tool==='start'){
+      if(d.active.legs.length)return info('Keep or undo the current walk before moving the start.');
+      edit(()=>d.active.start=p);return;
+    }
+    if(tool==='scale'){
+      if(!firstTap){firstTap=p;return info('Tap the other end of the counted straight walk.');}
+      const count=number('pCount'),scale=Math.hypot(firstTap[0]-p[0],firstTap[1]-p[1])/count;
+      firstTap=null;
+      if(!Number.isInteger(count)||!valid(count,1,200)||!valid(scale,.1,12))return info('Check the step count and both points.');
+      el('pScale').value=scale.toFixed(3);el('pScale').onchange();return;
+    }
+    edit(()=>{const [x,y]=p,r=d.grid[y];d.grid[y]=r.slice(0,x)+tool+r.slice(x+1);});
+  }
+  view.showTask=()=>{};
+  view.view.world.addEventListener('click',e=>{
+    const rect=view.view.world.getBoundingClientRect();
+    const p=[Math.floor((e.clientX-rect.left)/view.view.px),Math.floor((e.clientY-rect.top)/view.view.px)];
+    if(d.grid[p[1]]?.[p[0]])tap(p);
+  });
+  el('pTool').onchange=()=>{
+    firstTap=null;el('pEdit').hidden=true;
+    info('Tap the map to '+el('pTool').selectedOptions[0].textContent.toLowerCase()+'.');
+  };
+  el('pApply').onclick=()=>{
+    const label=el('pPlace').value.trim(),cue=el('pLandmark').value.trim();
+    edit(()=>{
+      d.labels=d.labels.filter(l=>!sameCell(l.point,labelPoint));
+      if(label)d.labels.push({label,cue,point:labelPoint});
+    });
+    el('pEdit').hidden=true;
+  };
+  el('pRevert').onclick=()=>{
+    if(!undo.length)return;
+    d=undo.pop();refreshContext();el('pEdit').hidden=true;el('pScale').value=d.active.scale;el('pName').value=d.name;render();
+  };
+  el('pScale').onchange=()=>{
+    const scale=number('pScale');
+    if(!valid(scale,.1,12)){el('pScale').value=d.active.scale;return info('Use 0.1–12 cells per step.');}
+    edit(()=>d.active.scale=scale);
+    info('Scale updated for this walk. Saved walks retain their own values.');
+  };
+  el('pName').onchange=()=>edit(()=>d.name=el('pName').value.trim());
+  el('pPhoto').onclick=()=>showPhoto(el('pPhoto').getAttribute('aria-pressed')!=='true');
+  function refreshContext(){
+    for(const k of ['Site','Building','Floor','Up']){
+      const id=k.toLowerCase(),input=el('p'+k);
+      input.value=d[id]||'';
+      input.onchange=()=>edit(()=>d[id]=input.value.trim());
+    }
+  }
+  function loadReference(text){
+    try{
+      const data=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
+      const next=data.format==='nina.plan/1'?compileReference(data):checkFloor(data);
+      if(!leaveOK())return;
+      forgetImage();
+      install(next);el('pJson').value='';el('pPaste').open=false;
+      info('Draft loaded. Check the walls and openings. Use Place or edit label to correct names and cues.');
+    }catch(error){info('Cannot load draft. '+error.message);}
+  }
+  el('pUse').onclick=()=>loadReference(el('pJson').value);
+  el('pPrompt').onclick=async()=>{
+    const area=el('pPromptText');
+    try{await navigator.clipboard.writeText(area.value);info('Prompt copied. Attach the plan in your chosen chat.');}
+    catch{area.hidden=false;area.select();info('Copy the selected prompt.');}
+  };
+  el('pImport').onchange=async e=>{
+    const f=e.target.files[0];e.target.value='';if(!f)return;
+    if(f.size>160000)return info('File too large.');
+    loadReference(await f.text());
+  };
+  function download(name,data){
+    const link=document.createElement('a');
+    const json=typeof data!=='string';
+    link.href=URL.createObjectURL(new Blob([json?JSON.stringify(data,null,2):data],{type:json?'application/json':'text/plain'}));
+    link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  }
+  el('pExport').onclick=()=>{download('floor-draft.json',checkFloor(d));info('Export requested. Check your downloads before closing.');};
+  el('pWorld').onclick=()=>download('floor-map.json',toWorldMap(d));
+  el('pAscii').onclick=()=>download('floor-map.txt',asciiMap(d));
+  el('pReset').onclick=()=>{if(leaveOK())sample();};
+  function showSource(){
+    const c=el('pCanvas'),cx=c.getContext('2d');
+    c.width=dir%2?picture.height:picture.width;
+    c.height=dir%2?picture.width:picture.height;
+    cx.fillStyle='white';cx.fillRect(0,0,c.width,c.height);
+    cx.save();cx.translate(c.width/2,c.height/2);cx.rotate(dir*Math.PI/2);
+    cx.drawImage(picture,-picture.width/2,-picture.height/2);cx.restore();
+    cx.lineWidth=Math.max(c.width/140,1);
+    cx.strokeStyle='#c45d17';cx.strokeRect(crop[0],crop[1],crop[2]-crop[0],crop[3]-crop[1]);
+    cx.strokeStyle='#007468';cx.fillStyle='#007468';
+    if(ref){cx.beginPath();cx.moveTo(...ref[0]);cx.lineTo(...ref[1]);cx.stroke();}
+    for(const p of taps){cx.beginPath();cx.arc(...p,c.width/80,0,Math.PI*2);cx.fill();}
+    el('pCols').disabled=!!ref;
+    el('pScaleText').textContent=ref?'Scale marked. Enter the known length and select Convert.':'Tap Set scale and mark both ends of a printed dimension.';
+  }
+  function resetCrop(){
+    loading++;
+    crop=[0,0,dir%2?picture.height:picture.width,dir%2?picture.width:picture.height];
+    action='';ref=null;taps=[];showSource();
+  }
+  el('pPicture').onchange=async e=>{
+    const file=e.target.files[0];e.target.value='';if(!file)return;
+    const token=++loading;
+    try{
+      if(file.size>16000000||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error();
+      const img=await createImageBitmap(file);
+      if(img.width*img.height>24000000 || token!==loading){img.close();throw Error();}
+      picture?.close();picture=img;dir=0;
+      el('pCalibration').hidden=false;el('pMetres').value='';resetCrop();
+      info('Rotate upright, crop and set a scale. Convert applies the photo to a new draft.');
+    }catch{info('Choose a PNG, JPEG or WebP up to 16 MB and 24 megapixels.');}
+  };
+  el('pRotate').onclick=()=>{dir=(dir+3)%4;resetCrop();};
+  for(const key of ['Crop','Measure'])el('p'+key).onclick=()=>{
+    action=key;taps=[];showSource();
+    info(key==='Crop'?'Tap opposite corners of the plan on the picture.':'Tap the two ends of the known length on the picture.');
+  };
+  el('pCanvas').onclick=e=>{
+    if(!action)return info('Choose Crop or Set scale first.');
+    const c=el('pCanvas'),rect=c.getBoundingClientRect();
+    taps.push([Math.round((e.clientX-rect.left)*c.width/rect.width),Math.round((e.clientY-rect.top)*c.height/rect.height)]);
+    if(taps.length===2){
+      loading++;
+      const [[x,y],[X,Y]]=taps;
+      if(action==='Crop' && Math.abs(X-x)>25 && Math.abs(Y-y)>25){
+        crop=[Math.min(x,X),Math.min(y,Y),Math.max(x,X),Math.max(y,Y)];info('Crop set.');
+      }else if(action==='Measure' && Math.hypot(X-x,Y-y)>=10){
+        ref=taps;info('Enter the printed length in metres.');
+      }else info('Points too close. Select the tool again.');
+      action='';taps=[];
+    }
+    showSource();
+  };
+  el('pSend').onclick=async()=>{
+    const result=msg=>el('pResult').textContent=msg;
+    if(!service?.vision || !picture || !leaveOK())return;
+    if(!el('pAccess').value)return result('Enter the Mapper staff access code.');
+    const [x,y,X,Y]=crop, metres=ref?number('pCell'):null;
+    if(ref&&(!valid(metres,.05,2)||number('pMetres')<=0))return result('Enter the measured length and cell size.');
+    const px=ref?Math.hypot(ref[0][0]-ref[1][0],ref[0][1]-ref[1][1])/number('pMetres')*metres:(X-x)/number('pCols');
+    const cols=Math.ceil((X-x)/px),rows=Math.ceil((Y-y)/px);
+    if(!valid(cols,8,64)||!valid(rows,4,80))return result('Adjust cell size to fit 8–64 columns and 4–80 rows.');
+    const capture=document.createElement('canvas'),cx=capture.getContext('2d');
+    const scale=Math.min(1,1800/Math.max(X-x,Y-y)),c=el('pCanvas');
+    capture.width=Math.round((X-x)*scale);capture.height=Math.round((Y-y)*scale);
+    cx.fillStyle='white';cx.fillRect(0,0,capture.width,capture.height);
+    cx.scale(scale,scale);cx.translate(c.width/2-x,c.height/2-y);cx.rotate(dir*Math.PI/2);
+    cx.drawImage(picture,-picture.width/2,-picture.height/2);
+    const auth=el('pAccess').value.trim(), ticket=loading, before=JSON.stringify(d);
+    el('pAccess').value='';el('pSend').disabled=true;
+    result('Tracing room polygons, walls and doors…');
+    try{
+      const data=new FormData();
+      data.append('picture',await new Promise(resolve=>capture.toBlob(resolve,'image/png')),'crop.png');
+      data.append('cols',cols);data.append('rows',rows);
+      if(metres)data.append('metres',metres);
+      const response=await fetch('/mapper-api/extract',{method:'POST',headers:{Authorization:'Bearer '+auth},
+        body:data,signal:AbortSignal.timeout(130000)});
+      if(!response.ok){
+        const body=await response.json().catch(()=>({}));
+        return result(body.error||(response.status===403?'Check the Mapper staff code.':'Extraction unavailable. Use Convert locally.'));
+      }
+      const next=checkFloor(await response.json());
+      if(ticket!==loading || before!==JSON.stringify(d) || !visible() || modeName!=='Setup')
+        return result('The picture or draft changed. Your edits were kept.');
+      for(const field of ['site','building','floor','up'])next[field]=d.source==='sample'?'':d[field]||'';
+      if(d.source!=='sample')next.name=d.name;
+      next.measurement={quarter_turns:dir,crop,reference:ref,known_metres:ref?number('pMetres'):null,pixels_per_cell:px};
+      install(next,capture.toDataURL());dirty=true;
+      const msg=next.labels.length+' spaces. '+next.extraction.skipped_doors+' unresolved openings. Compare the image and set a start.';
+      info(msg);result(msg);
+    }catch{result('Could not complete extraction. Keep the current floor or use Convert locally.');}
+    finally{el('pSend').disabled=false;}
+  };
+  el('pBuild').onclick=()=>{
+    if(!picture)return info('Choose a floor picture first.');
+    if(!leaveOK())return;
+    try{
+      const [x,y,X,Y]=crop,metres=ref?number('pCell'):null;
+      if(ref&&(!valid(metres,.05,2)||number('pMetres')<=0))return info('Enter known metres and metres per cell.');
+      if(!valid(number('pInk'),1,95))return info('Set sensitivity from 1 to 95.');
+      const px=ref?Math.hypot(ref[0][0]-ref[1][0],ref[0][1]-ref[1][1])/number('pMetres')*metres:(X-x)/number('pCols');
+      if(!Number.isFinite(px)||px<=0)throw Error('Check the grid width.');
+      const c=document.createElement('canvas'),cx=c.getContext('2d');
+      c.width=picture.width;c.height=picture.height;
+      cx.fillStyle='white';cx.fillRect(0,0,c.width,c.height);cx.drawImage(picture,0,0);
+      const grid=suppressSpecks(scanGrid(cx.getImageData(0,0,c.width,c.height),dir,crop,px,number('pInk')));
+      const next=fresh(grid,'picture','New floor',metres);
+      next.measurement={quarter_turns:dir,crop,reference:ref,known_metres:ref?number('pMetres'):null,pixels_per_cell:px};
+      const canvas=el('pCanvas');
+      c.width=Math.ceil(grid[0].length*px);c.height=Math.ceil(grid.length*px);
+      cx.translate(canvas.width/2-x,canvas.height/2-y);cx.rotate(dir*Math.PI/2);
+      cx.drawImage(picture,-picture.width/2,-picture.height/2);
+      install(next,c.toDataURL());dirty=true;
+      info('Draft converted. Use Compare image. Check the perimeter, close false gaps and mark doors.');
+    }catch(e){info(e.message);}
+  };
+  function halt(){
+    ticks++;clearTimeout(stopTimer);
+    window.removeEventListener('devicemotion',motion);
+    recording=false;el('pMotion').textContent='Start motion';
+    for(const id of ['pSteps','pAdd','pAngle','pBearing'])el(id).disabled=false;
+    for(const b of document.querySelectorAll('[data-angle]'))b.disabled=false;
+    if(d){el('pUndo').disabled=!d.active.legs.length;el('pKeep').disabled=!d.active.legs.length||!options.length;}
+  }
+  function armTimeout(){
+    clearTimeout(stopTimer);
+    stopTimer=setTimeout(()=>{halt();info('Motion timed out. Check the values or type them manually.');},3500);
+  }
+  function motion(e){
+    const a=e.accelerationIncludingGravity;
+    if(!recording||!a||![a.x,a.y,a.z].every(Number.isFinite))return;
+    armTimeout();
+    if(pulse(e.timeStamp,a.x,a.y,a.z))el('pSteps').value=number('pSteps')+1;
+    rotation=turn(e.timeStamp,Math.abs(a.z)>7?e.rotationRate?.alpha:null);
+    if(d.active.legs.length)el('pAngle').value=rotation??'';
+    if(number('pSteps')>=200){halt();info('Leg limit reached. Check the count.');}
+  }
+  el('pMotion').onclick=async()=>{
+    if(recording){halt();info(d.active.legs.length&&rotation===null?'Turn unavailable. Enter it manually.':'Review the step and turn estimates.');return;}
+    const token=++ticks;
+    try{
+      if(!window.isSecureContext||!window.DeviceMotionEvent)throw Error();
+      if(typeof DeviceMotionEvent.requestPermission==='function'&&await DeviceMotionEvent.requestPermission()!=='granted')throw Error();
+      if(token!==ticks||!visible()||document.hidden)return;
+      pulse=peakCounter();turn=turnIntegrator();rotation=null;recording=true;stepSource='motion';
+      el('pSteps').value=0;el('pMotion').textContent='Stop motion';
+      for(const id of ['pSteps','pAdd','pAngle','pBearing','pUndo','pKeep'])el(id).disabled=true;
+      for(const b of document.querySelectorAll('[data-angle]'))b.disabled=true;
+      window.addEventListener('devicemotion',motion);armTimeout();info('Counting. Stop at the next bend or sign.');
+    }catch{if(token===ticks){halt();info('Motion unavailable. Enter the count and turn manually.');}}
+  };
+  el('pSteps').oninput=()=>stepSource='manual';
+  for(const b of document.querySelectorAll('[data-angle]'))b.onclick=()=>el('pAngle').value=b.dataset.angle;
+  el('pAdd').onclick=()=>{
+    const a=d.active,steps=number('pSteps'),angle=a.legs.length?number('pAngle'):number('pBearing');
+    if(!a.start)return info('Set a starting point in Plan first.');
+    if(!Number.isInteger(steps)||!valid(steps,1,200)||a.legs.length>=24)return info('Use 1–200 steps per leg and up to 24 legs per walk.');
+    if(a.legs.length&&(!el('pAngle').value||!Number.isInteger(angle)||Math.abs(angle)>180))return info('Enter a turn from −180 to 180 degrees.');
+    a.legs.push({angle,steps,label:el('pLabel').value.trim(),cue:el('pCue').value.trim(),pin:null,source:stepSource});
+    resetInput();dirty=true;undo=[];rank=0;render();
+  };
+  el('pUndo').onclick=()=>{
+    const l=d.active.legs.pop();if(!l)return;
+    el('pLabel').value=l.label;el('pCue').value=l.cue;el('pSteps').value=l.steps;
+    el(d.active.legs.length?'pAngle':'pBearing').value=l.angle;
+    stepSource=l.source;pin=false;undo=[];dirty=true;rank=0;render();
+  };
+  el('pKeep').onclick=()=>{
+    if(d.walks.length>=30)return info('Limit of 30 walks per draft.');
+    const a=d.active;
+    if(!a.legs.length||!options[rank])return;
+    d.walks.push({...a,points:options[rank].points});d.active=blank(a.start,a.scale);
+    resetInput();dirty=true;undo=[];rank=0;render();info('Selected match saved locally. Export to keep the draft.');
+  };
+  el('pPin').onclick=()=>{pin=true;info('Tap the observed endpoint on the map.');};
+  el('pBack').onclick=()=>{rank--;render();};
+  el('pForward').onclick=()=>{rank++;render();};
+  el('pDemo').onclick=()=>{
+    if(!leaveOK())return;
+    sample();d.active.legs=[[8,0,'Hall bend'],[7,-82,'Kitchen'],[7,94,'Table']].map(([steps,angle,label])=>
+      ({steps,angle,label,cue:'',source:'synthetic',pin:null}));
+    page('Walk');info('The count suggests column 11. The left turn through the doorway moves the bend to column 12.');
+  };
+  for(const id of ['Setup','Walk','Files'])el('p'+id).onclick=()=>page(id);
+  function open(){
+    stop();surveying=false;el('classic').hidden=true;el('floorStudio').hidden=false;
+    for(const id of ['visitor','staff','plan'])el(id).setAttribute('aria-pressed',String(id==='plan'));
+    el('tag').textContent='Floor reference · Unreviewed';
+    el('title').textContent='Map a floor';
+    el('subtitle').textContent='Convert a picture or paste a reference. Check walls, label places and match walks.';
+    if(!d)sample();else render(true);
+  }
+  el('plan').onclick=open;
+  for(const id of ['visitor','staff'])el(id).addEventListener('click',()=>{
+    halt();el('classic').hidden=false;el('floorStudio').hidden=true;el('pAccess').value='';el('plan').setAttribute('aria-pressed','false');
+    map.view.fit();
+  });
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
+  window.addEventListener('pagehide',halt);
+  window.addEventListener('resize',()=>{if(visible())view.view.fit();});
+  window.addEventListener('message',e=>{
+    if(e.source===parent&&e.origin===location.origin&&e.data==='mapper:pause')halt();
+  });
+  const initial=document.getElementById('local-floor');
+  if(initial || location.hash==='#plan')open();
+  if(initial)loadReference(initial.textContent);
+}
+floorStudio();
+
+
+</script>
+<!-- WorldMap and Viewport inlined for offline use. Adapted the centre control label.
+metis-world-minihack
+Copyright 2026 Robofortis
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+-->
+</html>

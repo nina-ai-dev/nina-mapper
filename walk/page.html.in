@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Nina Mapper · Walk study</title>
+<style>
+{{map.css}}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f4ef;color:#162e32;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:28px 20px}
+header,nav,.row,.legend{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:26px}
+.brand{font-size:20px;font-weight:800;letter-spacing:-.8px}
+.brand i{display:inline-block;background:#12675e;color:white;font:700 19px monospace;border-radius:9px;width:34px;text-align:center;padding:6px;margin-right:9px}
+small,.eyebrow{font-size:12px;letter-spacing:1.3px;font-weight:750;text-transform:uppercase}
+.eyebrow{color:#236f62}
+h1{font-size:clamp(26px,4vw,40px);margin:4px 0 8px;line-height:1.12;letter-spacing:-1.6px}
+h2{font-size:19px;letter-spacing:-.5px;margin:0 0 10px}
+p{margin:6px 0 16px;color:#496061}
+button,input,select{font:inherit;border:1px solid #c5d0c8;background:white;color:inherit;padding:10px 13px;border-radius:9px;max-width:100%}
+button{cursor:pointer;font-size:14px;font-weight:650}
+button:hover{border-color:#12675e}
+button:disabled{opacity:.55;cursor:default}
+.primary,button[aria-pressed=true]:not(.wm-vp button){background:#12675e;color:#fff;border-color:#12675e}
+nav{background:#e5ebe3;border-radius:12px;padding:4px;gap:2px}
+nav button{background:transparent;border:0}
+.layout{display:grid;grid-template-columns: minmax(0,1.65fr) minmax(320px,1fr);gap:18px;margin-top:22px}
+section{min-width:0;background:white;padding:20px;border:1px solid #dfe4dc;border-radius:18px}
+#map{height:375px;--wm-void:#102f35;--wm-muted:#acb;--wm-line:transparent}
+.wm-view{border-radius:11px;background-color:#102f35;background-image:radial-gradient(#24515a 1px, transparent 1px);background-size:16px 16px}
+.wm-vp{border-radius:7px;top:auto;bottom:9px}
+.wm-vp button{color:#15393b}
+.wm-attn{display:none}
+.wm-cell:not(.wm-void){background:#2f5c5b;border:1px solid #102f35;border-radius:3px}
+.wm-cell .wm-ch{color:#80edd1}
+#map.draft .wm-cell .wm-ch{color:#ffc482}
+#map.draft .wm-cell:not(.wm-void){background:#5b5146}
+.wm-ent{border-radius:50%;background:#abf3d9}
+.wm-ent .wm-ch{font:800 10px system-ui;color:#113337}
+#map.draft .wm-ent{background:#ffcb90}
+#map.draft .wm-agent,#map .wm-agent{background:white;box-shadow:0 0 0 2px #4ba8a3}
+.legend{font-size:13px;gap:18px;margin:14px 0 0;color:#446363}
+.legend i{display:inline-block;vertical-align:middle;border:1px solid #678;border-radius:4px;width:12px;height:12px;margin-right:5px}
+#stops{padding:0;list-style:none;margin:0}
+#stops button{display:flex;align-items:start;gap:11px;width:100%;text-align:left;border:0;padding:12px;background:transparent}
+#stops button.current{background:#e6f4ee}
+#stops span{font-size:14px}
+#stops b{display:block;font-size:16px}
+#stops em{background:#163c41;color:white;border-radius:20px;min-width:26px;text-align:center;font:700 13px/26px system-ui}
+#survey .row{margin-bottom:13px}
+#turns{border:0;margin:0;padding:0;min-width:0}
+#turns legend{font-size:13px;font-weight:650;margin-bottom:5px}
+#turns button{padding:7px 4px;font-size:13px;flex:1}
+#turns [aria-pressed=true]{background:#12675d;color:white}
+label{display:block;font-size:13px;font-weight:650;flex:1}
+input,select{margin-top:4px;width:100%;font-size:16px;font-weight:400}
+#note{font-size:14px;padding:10px;background:#fff2df;border-radius:8px;color:#734721;margin-bottom:14px}
+footer{padding-top:18px;color:#566c69;font-size:13px}
+#log{font-size:14px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:740px){main{padding:14px 12px}header{margin-bottom:16px}.layout{grid-template-columns:1fr;margin-top:14px;gap:12px}section{padding:12px}#map{height:265px}nav button{padding:9px}h1{font-size:27px}.legend{gap:9px}}
+#facts{padding:14px;background:#eef5f1;border-radius:12px;margin:12px 0;overflow-wrap:anywhere}
+#facts h2{margin-bottom:4px}#facts p{font-size:14px;margin-bottom:4px}
+#facts strong{display:block;margin:6px 0}
+#bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+#bar label{max-width:320px}#bar select{padding:7px}
+#itinerary{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#counter{font-size:14px}#details{margin-top:10px;font-size:14px}
+#log li{margin-top:6px}
+#log button{padding:5px 8px;max-width:100%;overflow-wrap:anywhere}
+#survey summary{cursor:pointer;margin:8px 0;font-weight:650}
+#map.draft .wm-agent{background:white}
+#upload{padding:6px;font-size:13px}
+.compact header,.compact #tag,.compact #subtitle,.compact #directions,.compact footer,.compact .legend,.compact #bar,.compact #facts,.compact #itinerary{display:none}
+.compact main,.compact section{padding:6px}.compact .layout{display:block;margin:0}.compact #map{height:242px}
+.compact h1{font-size:20px;letter-spacing:-.4px}
+@media(max-width:740px){#map{height:233px}#bar{margin-bottom:8px}#bar small{font-size:10px}#facts{margin:8px 0;padding:10px}#facts h2{font-size:17px}#facts strong{font-size:15px}}
+.panel main{padding:10px}.panel header{margin-bottom:8px}.panel h1{font-size:23px;margin:2px 0}
+.panel .layout{margin-top:8px;gap:12px}.panel section{padding:12px}.panel #map{height:250px}
+.panel #subtitle{font-size:14px;margin-bottom:8px}.panel #facts{padding:10px;margin:8px 0}
+.panel #facts p{margin:2px 0}.panel footer{padding-top:8px}.panel #facts strong{margin:3px 0}
+.panel #tag{font-size:10px}.panel .legend{margin-top:8px}
+@media(max-width:740px){.panel #map{height:205px}}
+{{floor.css}}
+</style>
+<main>
+<header><div class="brand"><i>N</i>Nina Mapper</div><nav><button id="visitor" aria-pressed="true">Visitor route</button><button id="staff" aria-pressed="false">Walk survey</button><button id="plan" aria-pressed="false">Floor plan</button></nav></header>
+<div id="tag" class="eyebrow"></div><h1 id="title"></h1><p id="subtitle"></p>
+{{floor.html}}
+<div class="layout" id="classic">
+<section>
+<div id="bar"><label id="choice">Destination<select id="target"></select></label><small id="level"></small></div>
+<div id="map"></div>
+<div id="facts" aria-live="polite"><div class="eyebrow" id="location"></div><h2 id="place"></h2><p id="description"></p><strong id="facing"></strong><p id="next"></p></div>
+<div id="itinerary"><button id="prev">← Back</button><span id="counter"></span><button class="primary" id="advance">Next stop →</button></div>
+<div class="legend"><span><i style="background:white"></i><span id="focus"></span></span><span><i id="color"></i><span id="trail"></span></span><span><i style="background:#102f35"></i>Unmapped</span></div>
+<div id="log"></div>
+</section>
+<section id="directions"><h2>Follow the signs</h2><ol id="stops"></ol>
+<div id="handoff" hidden>
+<button class="primary" id="makeQr">Continue on your phone</button>
+<p id="shareNote" role="status"></p>
+<a id="phoneLink" hidden target="_blank" rel="noopener noreferrer"><img id="phoneQR" alt="Scan to open the selected visitor route"><span>Open directions ↗</span></a>
+</div></section>
+<section id="survey" hidden>
+<h2>Record one straight segment</h2>
+<div id="note" role="status"></div>
+<div class="row"><label>Site<input id="site" placeholder="Mill" maxlength="50"></label><label>Building<input id="building" placeholder="A" maxlength="50"></label></div>
+<div class="row"><label>Starting sign<input id="origin" maxlength="50" value="Reception"></label><label>Floor<input id="floor" maxlength="20" value="G"></label></div>
+<div class="row"><label>Map up points toward<input id="reference" placeholder="Garden exit" maxlength="80"></label></div>
+<fieldset id="turns" hidden>
+<legend>From the last direction you walked</legend>
+<div class="row"><button data-turn="3">↰ Left</button><button data-turn="0">↑ Ahead</button><button data-turn="1">↱ Right</button><button data-turn="2">↶ Back</button></div>
+</fieldset>
+<div class="row"><label>Map direction<select id="heading"><option value="0">→ Right</option><option value="1">↓ Down</option><option value="2">← Left</option><option value="3">↑ Up</option></select></label><label>Steps<input id="steps" type="number" step="1" min="1" max="200" value="0"></label></div>
+<div class="row"><button id="motion">Start motion</button><button id="sample">Try 12 steps</button></div>
+<div class="row"><label>Next sign or turn<input id="end" maxlength="50" placeholder="Blue clock"></label></div>
+<div class="row"><label>Place type<select id="kind"><option>Junction</option><option>Corridor</option><option>Entrance</option><option>Meeting room</option><option>Door</option><option>Lift</option><option>Stairs</option><option>Reception</option><option>Office</option><option>Meeting point</option></select></label>
+<label>Steps or barriers<select id="barrier"><option>Unknown</option><option>Step seen</option><option>Level observed</option><option>Escort sign</option><option>Blocked</option></select></label></div>
+<div class="row"><label>Landmark on arrival<input id="landmark" maxlength="80" placeholder="Green sign"></label><label>As you arrive<select id="side"><option>Ahead</option><option>Left</option><option>Right</option><option>Behind</option></select></label></div>
+<div class="row"><button class="primary" id="mark">Mark segment</button><button id="undo">Undo</button></div>
+<div class="row"><button id="save">Export draft</button><button id="clear">Clear walk</button></div>
+<label>Reopen a draft for staff review<input id="upload" type="file" accept=".json,application/json"></label>
+</section>
+</div>
+<footer>One floor per survey · Optional Gemini upload · Visitor layout is schematic · Surveys are unverified</footer>
+</main>
+<script type="module">
+{{viewport.js}}
+{{map.js}}
+{{steps.js}}
+{{motion.js}}
+{{connect.js}}
+const routes = service?.routes || {{fixture}};
+{{survey.js}}
+{{floor-core.js}}
+{{scan.js}}
+{{reference.js}}
+{{floor.js}}
+
+</script>
+<!-- WorldMap and Viewport inlined for offline use. Adapted the centre control label.
+{{notice}}
+-->
+</html>

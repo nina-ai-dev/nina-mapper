@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nina · Directions</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4ee;color:#153b39;font:16px/1.45 system-ui,sans-serif}
+main{max-width:530px;margin:auto;padding:20px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:20px;font-weight:800}small,#location,#index{font-size:12px;letter-spacing:1px;text-transform:uppercase;font-weight:700}
+h1{font-size:26px;margin:6px 0 15px;line-height:1.15;letter-spacing:-.7px}h2{font-size:22px;margin:6px 0;line-height:1.2}
+section{padding:18px;border-radius:20px;background:#fff;margin:14px 0;border:1px solid #d5e0d9}
+p{margin:8px 0;color:#446261}#instruction{font-size:21px;font-weight:650;line-height:1.3;margin:18px 0}
+#direction{background:#123a3a;color:white}#direction p,#direction small{color:#b4edda}
+#track{display:flex;gap:6px;margin:12px 0}#track span{height:6px;flex:1;background:#d3dcd4;border-radius:5px}
+#track span.on{background:#117567}button{background:white;border:1px solid #b5c9bf;border-radius:12px;color:#164844;font:650 16px system-ui;padding:13px 15px;cursor:pointer}
+#next{flex:1;background:#117567;color:white}#motion{font-size:14px;padding:9px 14px}button:disabled{opacity:.55}
+#counter{font-size:20px}#notice,#status,footer{font-size:14px;color:#566b68}#notice{color:#824811}
+ol{padding-left:22px}li{padding:6px 0}summary{cursor:pointer;font-weight:650}footer{margin-top:16px}
+</style>
+<main>
+<header><span>↗ Nina Mapper</span><small id="expiry"></small></header>
+<p id="notice" role="status">Checking your route…</p>
+<div id="trip" hidden>
+<small>Directions to</small><h1 id="destination"></h1>
+<div id="track"></div>
+<div class="row"><b id="index"></b><span id="location"></span></div>
+<section id="direction" aria-live="polite">
+<small id="here"></small>
+<h2 id="landmark"></h2>
+<p id="face"></p>
+<div id="instruction"></div>
+<p id="goal"></p>
+</section>
+<div class="row"><button id="back">Back</button><button id="next">Confirm sign</button></div>
+<section id="sensors">
+<div class="row"><b id="counter">Optional motion</b><button id="motion">Start motion</button></div>
+<p id="status">Confirm each landmark yourself. Motion estimates stay on your phone.</p>
+</section>
+<details><summary>All signs on this route</summary><ol id="stops"></ol></details>
+<footer>If a sign is missing or a passage is blocked, stop and ask reception for a fresh route.</footer>
+</div>
+</main>
+<script src="/breadcrumbs/client.js" defer></script></html>

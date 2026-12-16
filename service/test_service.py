@@ -1,0 +1,96 @@
+import base64
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from PIL import Image
+import zxingcpp
+from .app import make_app, demo_routes
+from .smoke import sample
+from .vision import raster
+
+FAKE={
+ 'rooms':[{'name':'Reception','polygon':[[40,50],[500,50],[500,940],[40,940]]},
+          {'name':'Cedar','polygon':[[500,50],[960,50],[960,940],[500,940]]}],
+ 'walls':[[[40,50],[960,50]]],
+ 'doors':[[[500,440],[500,510]],[[40,100],[40,200]]]}
+NAME='Cedar · Building A'
+
+class ServiceTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.now=1000
+        self.secret=Path(self.temp.name)/'staff'
+        self.secret.write_text('fixture.'*4)
+        self.secret.chmod(0o600)
+        self.client=self.make()
+
+    def make(self,catalog=None):
+        return make_app('https://office.example',catalog,self.secret,lambda:self.now,lambda png:FAKE).test_client()
+
+    def issue(self,name=NAME,revision=12):
+        return self.client.post('/mapper-api/breadcrumbs',json=dict(destination=name,revision=revision))
+
+    def resolve(self,url):
+        return self.client.post('/mapper-api/resolve',json={'ticket':url.split('#')[-1]})
+
+    def test_scannable_qr_scope_expiry(self):
+        response=self.issue().json
+        pic=Image.open(io.BytesIO(base64.b64decode(response['qr'].split(',')[1]))).convert('RGB')
+        url=zxingcpp.read_barcode(pic).text
+        self.assertEqual(url,response['url'])
+        self.assertTrue(url.startswith('https://office.example/breadcrumbs#'))
+        self.assertNotIn('Cedar',url)
+        route=self.resolve(url)
+        self.assertEqual(route.json['stops'][-1]['label'],'Cedar')
+        self.assertNotIn(b'Birch',route.data)
+        self.assertNotIn(b'geometry',route.data)
+        self.assertNotIn(b'fixture.',route.data)
+        self.assertEqual(route.headers['Cache-Control'],'no-store')
+        self.now+=300
+        self.assertEqual(self.resolve(url).status_code,410)
+
+    def test_invalid_requests(self):
+        self.assertEqual(self.issue('Private').status_code,404)
+        self.assertEqual(self.issue(revision=8).status_code,409)
+        self.assertEqual(self.resolve('bad').status_code,410)
+        self.assertEqual(self.client.post('/mapper-api/breadcrumbs',json={},headers={'Origin':'https://else.example'}).status_code,403)
+        with self.assertRaises(ValueError):
+            make_app('http://nonlocal.example')
+        self.assertEqual(self.client.get('/private/preview.html').status_code,404)
+
+    def test_revoke(self):
+        file=Path(self.temp.name)/'published.json'
+        route=demo_routes()[NAME]
+        route.update(public=True,confirmed=True,step_free=True)
+        for s in route['stops']:
+            s.update(public=True,staff_notes='unreleased')
+        def publish():
+            file.write_text(json.dumps({'state':'published','routes':{NAME:route},'expires':1500}))
+        publish()
+        self.client=self.make(file)
+        url=self.issue().json['url']
+        self.assertNotIn(b'unreleased',self.resolve(url).data)
+        route['stops'][1]['cue']='Changed instruction'
+        publish()
+        self.assertEqual(self.resolve(url).status_code,410)
+        route['public']=False
+        publish()
+        self.assertEqual(self.issue().status_code,404)
+        self.assertEqual(self.client.get('/mapper-api/routes').json['routes'],{})
+
+    def test_extract(self):
+        def send(key,w=40):
+            return self.client.post('/mapper-api/extract',headers={'Authorization':'Bearer '+key},
+               data={'cols':str(w),'rows':'24','metres':'.25','picture':(io.BytesIO(sample()),'crop.png')})
+        self.assertEqual(send('bad').status_code,403)
+        self.assertEqual(send('fixture.'*4,100).status_code,422)
+        d=send('fixture.'*4).json
+        self.assertEqual(d['state'],'unreviewed')
+        self.assertEqual(d['grid'][11][20],'+')
+        self.assertEqual(d['extraction']['skipped_doors'],1)
+        self.assertEqual(d,raster(FAKE,40,24,.25))
+        with self.assertRaises(ValueError):
+            raster(dict(FAKE,doors=[[[500,900],[1100,900]]]),40,24)

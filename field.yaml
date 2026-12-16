@@ -1,0 +1,150 @@
+# Proposed provider model. "class" refers to Nina's existing vocabulary.
+# "extends" inherits provider fields. Relations may be multi-valued unless constrained below.
+field: wayfinding
+classes: [place, person, department, organization, device, appointment, statement, record, physical_object, door, site, building, storey, space]
+entities:
+  organisation:
+    class: organization
+    fields: [name, aliases]
+    links: {operates: site, includes: unit}
+  location:
+    class: place
+    key: "premises + permanent ID"
+    fields: [label, aliases, locale, visibility, valid_from, valid_until]
+    links: {geometry: geometry, address: address, has_map: map, entries: point, policy: access_policy}
+  zone:
+    class: place
+    extends: location
+    links: {parent: zone, adjacent_zone: zone, intersects_zone: zone, contains_element: element}
+  site:
+    class: site
+    extends: zone
+    fields: [timezone]
+    links: {has_building: building, grounds: outdoor_area, coordinates: geodetic_point}
+  building:
+    class: building
+    extends: zone
+    links: {has_storey: storey, entrance: entrance}
+  storey:
+    class: storey
+    extends: zone
+    fields: [level_label, ordinal, elevation_m]
+    links: {has_space: space, plan: floor_plan}
+  space:
+    class: space
+    extends: zone
+    fields: [uses, capacity, area_m2]
+    links: {subspace: space, served_by: portal}
+  room: {class: room, extends: space}
+  meeting_room: {class: meeting_room, extends: room}
+  office: {class: office, extends: room}
+  laboratory: {class: laboratory, extends: room}
+  workshop: {class: workshop, extends: room}
+  reception: {class: reception, extends: room}
+  corridor: {class: hallway, extends: space}
+  lobby: {class: lobby, extends: space}
+  stairwell: {class: stairwell, extends: space}
+  toilet: {class: toilet, extends: room}
+  entrance: {class: entrance, extends: space, fields: [entry, exit, audience, approach]}
+  outdoor_area: {class: place, extends: zone, fields: [use, surface, sheltered]}
+  parking: {class: parking_facility, extends: outdoor_area}
+  address: {class: address, fields: [street, locality, postcode, region, country]}
+  geodetic_point: {class: geo_coordinates, fields: [latitude, longitude, elevation_m, crs, accuracy_m]}
+  map: {class: map, fields: [revision, source_ref, visibility, valid_from, valid_until], links: {covers: zone}}
+  floor_plan: {class: floor_plan, fields: [source_ref, revision, format, visibility], links: {depicts: storey, frame: frame}}
+  frame: {class: record, fields: [crs, axes, units, scale, transform, accuracy_m], links: {origin: geodetic_point}}
+  geometry: {class: geo_shape, fields: [shape, coordinates, feature_ref, accuracy_m, source_revision], links: {frame: frame}}
+  element: {class: building_element, fields: [kind, asset_ref], links: {installed_in: zone}}
+  door: {class: door, fields: [clear_width_mm, threshold_mm, automatic], links: {at: portal}}
+  portal:
+    class: zone_interface
+    fields: [kind]
+    links: {interface_of: zone, sides: point, barrier: door}
+  point:
+    class: place
+    extends: location
+    fields: [kind, sign, facing, orientation_ref]
+    links: {in_zone: zone, at_portal: portal, visible_landmarks: landmark}
+  landmark: {class: record, fields: [sign, description, locale, visibility], links: {at: point, visible_from: point}}
+  meeting_point: {class: place, extends: point, fields: [staffed_hours, handoff]}
+  checkpoint: {class: place, extends: point, fields: [handoff_required]}
+  vertical_link: {class: record, fields: [kind], links: {landings: point, device: lift, stair: stairwell}}
+  lift: {class: elevator, extends: equipment, links: {stops_at: point}}
+  passage:
+    class: record
+    key: "directed edge ID (parallel passages possible)"
+    fields: [kind, seconds, metres, cue, visibility, step_free, resource, geometry_ref, state, valid_from, valid_until]
+    links: {start: point, end: point, via: portal, vertical: vertical_link, uses: equipment, geometry: geometry, restrictions: access_policy, access_check: accessibility_check, grounds: observation}
+    from: {walk: "one witnessed direction with its instruction and constraints"}
+  orientation_cue:
+    class: statement
+    fields: [facing_text, turn, landmark_side, locale, visibility, valid_from, valid_until]
+    links: {at: point, arriving_via: passage, departing_via: passage, landmark: landmark, grounds: observation}
+  site_link:
+    class: record
+    fields: [mode, provider, distance_m, seconds, checked_at]
+    links: {origin: site, destination: site, leave_at: point, arrive_at: point}
+  access_policy: {class: policy, fields: [audience, disclose, traverse, escort_required, valid_from, valid_until], links: {hours: schedule, handoff: meeting_point}}
+  schedule: {class: record, fields: [timezone, weekly_intervals, exceptions]}
+  accessibility_check: {class: statement, fields: [step_free, width_mm, gradient, surface, checked_at, expires], links: {grounds: observation}}
+  condition: {class: statement, fields: [resource, state, valid_from, valid_until], links: {affects: passage, grounds: observation}}
+  host:
+    class: person
+    links: {assigned_office: office, works_for: unit, works_at: site, meets_visitors_at: meeting_point}
+  unit:
+    class: department
+    links: {occupies: zone, meets_visitors_at: meeting_point, part_of: organisation}
+  equipment: {class: device, fields: [label, asset_ref, mobile], links: {installed_in: zone, served_at: point}}
+  meeting: {class: appointment, fields: [start, end], links: {scheduled_at: space, meets_visitors_at: meeting_point}}
+  location_claim:
+    class: statement
+    fields: [relation, observed_at, valid_from, valid_until, source_ref, confidence, visibility, purpose]
+    links: {subject: [host, unit, equipment, meeting], place: location, grounds: observation}
+  listing: {class: record, fields: [label, aliases, locale, visibility, valid_from, valid_until], links: {for: [unit, host, equipment, meeting, location], arrival: point, policy: access_policy}}
+  availability: {class: statement, fields: [state, start, end, as_of, expires], links: {for_space: space, grounds: observation}}
+  survey_leg: {class: record, fields: [session, sequence, site_label, building_label, floor_label, map_up_reference, heading, steps, source, start_sign, end_sign, destination_kind, arrival_landmark, arrival_side, barrier_observed], links: {start_anchor: point, end_anchor: point, supports: observation}}
+  revision: {class: record, fields: [sequence, snapshot_hash, policy_version, committed_at], links: {parent: revision, accepted: proposal}}
+  observation:
+    class: statement
+    key: "source + source event ID"
+    fields: [subject, predicate, value, origin, source_ref, root_ref, observed_at, received_at, valid_from, valid_until, visibility]
+    from: {report: "unverified statement", facilities: "inspection or operating condition"}
+  claim_estimate:
+    class: statement
+    key: "premises + directed passage, listing or resource + predicate + evidence epoch"
+    fields: [subject, predicate, epoch, as_of, level, conflict, model_version]
+    links: {grounds: observation}
+    from: {review: "derived staff reading only, never a new evidence root or a permission"}
+  proposal:
+    class: record
+    fields: [review_item_id, change_kind, base_revision, patch, digest, state, checks, reviewer, decision_at]
+    links: {grounds: observation}
+    from: {review: "one immutable change set"}
+operations:
+  mapper_find: read
+  mapper_places: read
+  mapper_route: read
+  mapper_report: {deed: note, class: statement}
+open:
+  - "Visitor lookup uses only explicit public listings. No person tracking."
+  - "Host review, approval, validation and atomic publication stay outside the task tools."
+relations:
+  parent: {domain: zone, range: zone, max: 1, acyclic: true, inverse_closure: contains_zone}
+  has_building: {domain: site, range: building, inverse: parent}
+  has_storey: {domain: building, range: storey, inverse: parent}
+  has_space: {domain: storey, range: space, inverse: parent}
+  adjacent_zone: {domain: zone, range: zone, symmetric: true, irreflexive: true, disjoint: intersects_zone}
+  intersects_zone: {domain: zone, range: zone, symmetric: true, irreflexive: true}
+  interface_of: {domain: portal, range: zone, min: 2, max: 2}
+  in_zone: {domain: point, range: zone, min: 1, max: 1}
+  start: {domain: passage, range: point, min: 1, max: 1}
+  end: {domain: passage, range: point, min: 1, max: 1}
+values:
+  geometry.shape: [point, polyline, polygon]
+  passage.kind: [walk, door, stairs, ramp, lift, outdoor, bridge, checkpoint]
+  passage.state: [unknown, hypothesised, probable, confirmed, disputed, rejected, retired]
+  location_claim.relation: [assigned_office, works_at, occupies, installed_in, frequently_uses, scheduled_at, observed_at, estimated_at, meets_visitors_at]
+  condition.state: [operating, closed, unknown]
+  site_link.mode: [walk, shuttle, transit, drive]
+  access_policy.audience: [visitor, escorted_visitor, employee, authorised_staff]
+  accessibility_check.step_free: [verified, failed, unknown]

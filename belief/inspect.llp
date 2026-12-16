@@ -1,0 +1,6 @@
+% The staff inquiry has no publication rules.
+catalog mapper_investigation 2.
+layers (dyn).
+stages (act).
+include "../policy/mapper.llp".
+include "../policy/inspection.llp".

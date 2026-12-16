@@ -1,0 +1,28 @@
+% Proposed shared publication policy. All inputs to one decision share one item.
+catalog review_publication 1.
+include "items.llp".
+namespace review_state produce (dyn).
+pred pending(review_item) : review_state.
+pred checked(review_item) : review_state.
+pred disputed(review_item) : review_state.
+pred invalid_patch(review_item) : review_state.
+pred awaiting(review_item) : review_state.
+pred consented(review_item) : review_state.
+pred declined(review_item) : review_state.
+pred mandate(review_item, review_scope) : review_state.
+pred verify_again(review_item) : review_state.
+pred ask_reviewer(review_item, review_scope) : review_state.
+pred refuse_change(review_item) : review_state.
+pred commit_request(review_item) : review_state.
+stage act {
+  %% The evidence for {X} conflicts. Ask for a fresh inspection.
+  conflict [dyn] : pending(X) * $disputed(X) -o verify_again(X).
+  %% The change {X} failed validation.
+  invalid [dyn] : pending(X) * $invalid_patch(X) -o refuse_change(X).
+  %% The reviewer declined {X}.
+  decline [dyn] : pending(X) * $checked(X) * $declined(X) -o refuse_change(X).
+  %% Ask {S} to review {X}.
+  review [dyn] : pending(X) * $checked(X) * $awaiting(X) * requires_scope(X, S) -o ask_reviewer(X, S).
+  %% The checks passed and {S} approved {X}. Ask the store to commit.
+  release_change [dyn] : pending(X) * $checked(X) * $consented(X) * mandate(X, S) * requires_scope(X, S) -o commit_request(X).
+}

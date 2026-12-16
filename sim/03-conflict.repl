@@ -1,0 +1,11 @@
+% An unresolved dispute blocks even an authorised change
+assert pending(patcha)
+assert disputed(patcha)
+assert consented(patcha)
+assert mandate(patcha,facilities)
+assert pending(patchb)
+assert disputed(patchb)
+assert consented(patchb)
+assert mandate(patchb,directory_steward)
+run 20
+state

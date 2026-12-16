@@ -1,0 +1,11 @@
+% Mapper contributes data to the shared contract. No per-kind rules.
+catalog mapper_changes 1.
+include "items.llp".
+type mapper_method < review_method {walk_passage check_directory}.
+type mapper_scope < review_scope {facilities directory_steward}.
+type passage_change < review_item open.
+type listing_change < review_item open.
+verified_by(X, walk_passage) :- X : passage_change.
+verified_by(X, check_directory) :- X : listing_change.
+requires_scope(X, facilities) :- X : passage_change.
+requires_scope(X, directory_steward) :- X : listing_change.

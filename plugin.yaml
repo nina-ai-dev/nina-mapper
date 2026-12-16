@@ -1,0 +1,6 @@
+name: mapper
+kind: endpoints
+category: skills/office
+version: 0.2.0
+line: "Office directions, phone QR handoff and floor surveys"
+web: web/cards.json

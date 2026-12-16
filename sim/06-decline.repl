@@ -1,0 +1,9 @@
+% The reviewer declined
+assert pending(patcha)
+assert checked(patcha)
+assert declined(patcha)
+assert pending(patchb)
+assert checked(patchb)
+assert declined(patchb)
+run 20
+state

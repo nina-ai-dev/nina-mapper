@@ -1,0 +1,19 @@
+# Synthetic published view with a few negative controls. Time in seconds from opening.
+revision: 12
+valid_until: 28800
+locations: locations.yaml
+# All directions are independent. Shared resource IDs link operational changes.
+edges:
+  hall: {start: p1, end: p2, kind: walk, seconds: 15, cue: Follow the blue line to the clock., resource: hall, confirmed: true, public: true, step_free: true}
+  approach: {start: p2, end: p3, kind: walk, seconds: 8, cue: Follow signs to the East lift., resource: east, confirmed: true, public: true, step_free: true}
+  up: {vertical: lift_a, start: p3, end: p4, kind: lift, seconds: 50, cue: Take the East lift to L1 at the green landing., resource: east, confirmed: true, public: true, step_free: true}
+  stairs: {vertical: stair_link, start: p2, end: p4, kind: stairs, seconds: 32, cue: Take the stairs marked L1 to the green landing., resource: steps, confirmed: true, public: true, step_free: false}
+  arrival: {via: cedar_portal, start: p4, end: p5, kind: door, seconds: 12, cue: Follow the Cedar signs to door 214., resource: cedar, confirmed: true, public: true, step_free: true}
+  leave: {start: p2, end: p6, kind: walk, seconds: 10, cue: Follow the Garden exit signs., resource: exit, confirmed: true, public: true, step_free: true}
+  garden: {start: p6, end: p7, kind: outdoor, seconds: 80, cue: Cross the courtyard on the marked path to the Garden entrance of B., resource: garden, confirmed: true, public: true, step_free: true}
+  birch: {start: p7, end: p8, kind: door, seconds: 15, cue: Follow the Birch signs to door 214., resource: birch, confirmed: true, public: true, step_free: true}
+  rumour: {start: p1, end: p4, kind: lift, seconds: 1, cue: Unverified., resource: other, confirmed: false, public: true, step_free: true}
+  staff: {start: p1, end: p4, kind: lift, seconds: 2, cue: Private., resource: staff, confirmed: true, public: false, step_free: true}
+  private: {start: p1, end: p10, kind: door, seconds: 1, cue: Private., resource: records, confirmed: true, public: false, step_free: true}
+# Explicit positive operating checks, valid from opening to this exclusive second.
+operating_until: {hall: 28800, east: 1800, steps: 28800, cedar: 28800, exit: 28800, garden: 28800, birch: 28800, other: 28800, staff: 28800, records: 28800}

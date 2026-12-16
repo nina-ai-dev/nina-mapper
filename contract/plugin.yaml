@@ -1,0 +1,54 @@
+# Design fixture for the adapter checker. No binary is shipped.
+name: mapper
+kind: endpoints
+category: skills/office
+version: 0.0.1
+line: "Find a visitor destination and give checked directions."
+module:
+  wasm: mapper.wasm
+  mcp: true
+  tools:
+    - name: mapper_find
+      description: "Look up a public sign, room, service or meeting point. Ask about ambiguous results. Never locates a person."
+      input_schema:
+        type: object
+        additionalProperties: false
+        required: [text]
+        properties:
+          text: {type: string, minLength: 1, maxLength: 100}
+          building: {type: string, minLength: 1, maxLength: 60}
+    - name: mapper_route
+      description: "Use point references from mapper_find at the same revision. Preserve constraints and read only returned directions. Step free excludes stairs and unverified steps."
+      input_schema:
+        type: object
+        additionalProperties: false
+        required: [start, end, revision, profile]
+        properties:
+          start: {type: string, minLength: 1, maxLength: 64}
+          end: {type: string, minLength: 1, maxLength: 64}
+          revision: {type: integer, minimum: 1}
+          profile: {type: string, enum: [walk, step_free]}
+          avoid: {type: array, items: {type: string, maxLength: 64}, maxItems: 8}
+    - name: mapper_report
+      description: "With permission, record a place observation for review. Use sign text only, no people. Never publishes a change."
+      input_schema:
+        type: object
+        additionalProperties: false
+        required: [kind, subject]
+        properties:
+          kind: {type: string, enum: [blocked, reopened, connection, adjacent, within, name, missing_place]}
+          subject: {type: string, minLength: 1, maxLength: 100}
+          other: {type: string, minLength: 1, maxLength: 100}
+    - name: mapper_places
+      description: "Query public containment, neighbours, entrances or the fastest reachable service. Mention travel time, never infer occupancy or room availability."
+      input_schema:
+        type: object
+        additionalProperties: false
+        required: [relation, subject]
+        properties:
+          relation: {type: string, enum: [where, children, adjacent, entrances, nearest]}
+          subject: {type: string, minLength: 1, maxLength: 100}
+          building: {type: string, minLength: 1, maxLength: 60}
+          kind: {type: string, enum: [meeting_room, lift, reception, printer, entrance]}
+          min_capacity: {type: integer, minimum: 1}
+          profile: {type: string, enum: [walk, step_free]}

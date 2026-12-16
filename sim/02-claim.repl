@@ -1,0 +1,9 @@
+% Consent alone gives no authority
+assert pending(patcha)
+assert checked(patcha)
+assert consented(patcha)
+assert pending(patchb)
+assert checked(patchb)
+assert consented(patchb)
+run 20
+state

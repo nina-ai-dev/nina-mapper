@@ -1,0 +1,8 @@
+checked(patcha) 1
+checked(patchb) 1
+commit_request(patchb) 1
+consented(patcha) 1
+consented(patchb) 1
+mandate(patcha,directory_steward) 1
+mandate(patchc,facilities) 1
+pending(patcha) 1

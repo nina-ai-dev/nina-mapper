@@ -1,0 +1,67 @@
+# Synthetic records at office revision 12. All example times are seconds since opening.
+revision: 12
+organisations:
+  studio: {type: organisation, name: Example Studio, operates: [mill, hill], includes: [engineering]}
+zones:
+  mill: {type: site, label: Mill, timezone: Europe/Bucharest, address: 1 Example Lane, public: true}
+  hill: {type: site, label: Hill, timezone: Europe/Bucharest, address: 2 Sample Avenue, public: true}
+  ba: {type: building, label: Building A, code: A, parent: mill, public: true}
+  bb: {type: building, label: Building B, code: B, parent: mill, public: true}
+  bc: {type: building, label: Building C, code: C, parent: hill, public: true}
+  parking: {type: parking, label: Visitor parking, parent: mill, public: true}
+  court: {type: outdoor_area, label: Garden courtyard, parent: mill, public: true}
+  ag: {type: storey, label: Ground A, level_label: G, ordinal: 0, parent: ba, public: true}
+  a1: {type: storey, label: First floor A, level_label: L1, ordinal: 1, parent: ba, public: true}
+  bg: {type: storey, label: Ground B, level_label: G, ordinal: 0, parent: bb, public: true}
+  cg: {type: storey, label: Ground C, level_label: G, ordinal: 0, parent: bc, public: true}
+  desk: {type: reception, label: Reception, parent: ag, public: true}
+  hall_a: {type: corridor, label: Blue corridor, parent: ag, public: true}
+  lift_g: {type: lobby, label: East lift lobby, parent: ag, public: true}
+  lift_1: {type: lobby, label: Green landing, parent: a1, public: true}
+  cedar: {type: meeting_room, label: Cedar, aliases: ['214', Room 214], parent: a1, capacity: 8, geometry: cedar_shape, public: true}
+  exit_a: {type: entrance, label: Garden exit, parent: ag, entry: false, exit: true, public: true}
+  entry_b: {type: entrance, label: Garden entrance, parent: bg, entry: true, exit: true, public: true}
+  birch: {type: meeting_room, label: Birch, aliases: ['214', Room 214], parent: bg, capacity: 14, public: true}
+  hill_desk: {type: reception, label: Hill desk, parent: cg, public: true}
+  archive: {type: office, label: Records, parent: ag, public: false}
+  office_1: {type: office, label: Staff room, parent: a1, public: false}
+  print_area: {type: space, label: Print Corner, parent: ag, public: true}
+  stair_a: {type: stairwell, label: East stair base, parent: ag, public: true}
+adjacent_zone: [[desk, print_area], [desk, archive]]
+intersects_zone: []
+points:
+  p1: {in_zone: desk, type: meeting_point, aliases: [Front desk], public: true}
+  p2: {in_zone: hall_a, kind: junction, label: Blue clock, public: true}
+  p3: {in_zone: lift_g, kind: lift, label: East lift, public: true}
+  p4: {in_zone: lift_1, kind: lift, public: true}
+  p5: {in_zone: cedar, kind: door, public: true}
+  p6: {in_zone: exit_a, kind: exit, public: true}
+  p7: {in_zone: entry_b, kind: entrance, public: true}
+  p8: {in_zone: birch, kind: door, public: true}
+  p9: {in_zone: hill_desk, type: meeting_point, public: true}
+  p10: {in_zone: archive, kind: checkpoint, public: false}
+  p11: {in_zone: print_area, kind: printer, label: Visitor printer, public: true}
+features:
+  clock: {type: landmark, sign: Blue clock, at: p2, visible_from: [p1, p2], visibility: public}
+  cedar_portal: {type: portal, interface_of: [lift_1, cedar], sides: [p4, p5], barrier: door214}
+  door214: {type: door, at: cedar_portal, clear_width_mm: 910, threshold_mm: 0}
+  east_car: {type: lift, stops_at: [p3, p4]}
+  lift_a: {type: vertical_link, kind: lift, device: east_car, landings: [p3, p4]}
+  stair_link: {type: vertical_link, kind: stairs, stair: stair_a, landings: [p2, p4]}
+  visitor_print: {type: equipment, installed_in: print_area, served_at: p11}
+  a1plan: {type: floor_plan, depicts: a1, revision: 3, frame: local, format: SVG, visibility: staff}
+  local: {type: frame, axes: [east, north], units: m, scale: 1}
+  cedar_shape: {type: geometry, frame: local, shape: polygon, coordinates: [[2,2],[6,2],[6,8],[2,8],[2,2]], source_revision: 3}
+  transfer: {type: site_link, origin: mill, destination: hill, mode: shuttle, provider: Example shuttle}
+  visitor: {type: access_policy, audience: visitor, disclose: true, traverse: true, escort_required: false}
+  restricted: {type: access_policy, audience: employee, disclose: false, traverse: true}
+directory:
+  engineering: {type: unit, name: Engineering, occupies: [archive, office_1], meets_visitors_at: p1}
+  example_host: {type: host, name: Example host, works_for: engineering, assigned_office: office_1}
+  design_meeting: {type: meeting, scheduled_at: cedar, start: 200, end: 1000}
+  assignment: {type: location_claim, subject: example_host, relation: assigned_office, place: office_1, valid_from: 0, source_ref: directory_v3, visibility: staff}
+  planned: {type: location_claim, subject: design_meeting, relation: scheduled_at, place: cedar, valid_from: 200, valid_until: 1000, source_ref: calendar_v2, visibility: attendees}
+  sighting: {type: location_claim, subject: example_host, relation: observed_at, place: desk, observed_at: 20, valid_from: 20, valid_until: 40, source_ref: synthetic_opt_in, visibility: private}
+listings:
+  welcome: {type: listing, for: engineering, label: Engineering, arrival: p1, policy: visitor, valid_from: 0, valid_until: 28800}
+  room_sign: {type: listing, for: cedar, label: Engineering welcome, arrival: p5, policy: visitor, valid_from: 0, valid_until: 28800}

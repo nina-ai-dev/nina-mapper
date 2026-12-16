@@ -1,0 +1,12 @@
+% Wrong scope for patcha. A valid mandate for another passage cannot help patcha either.
+assert pending(patcha)
+assert checked(patcha)
+assert consented(patcha)
+assert mandate(patcha,directory_steward)
+assert mandate(patchc,facilities)
+assert pending(patchb)
+assert checked(patchb)
+assert consented(patchb)
+assert mandate(patchb,directory_steward)
+run 20
+state

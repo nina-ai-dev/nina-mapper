@@ -1,0 +1,11 @@
+ontology: nina_ontology
+entities:
+  zone: {class: place}
+  point: {class: place}
+  passage: {class: record}
+  observation: {class: statement}
+tools:
+  mapper_find: read
+  mapper_places: read
+  mapper_route: read
+  mapper_report: {deed: note, class: statement}

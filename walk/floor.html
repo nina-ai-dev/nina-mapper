@@ -1,0 +1,67 @@
+<div id="floorStudio" class="layout" hidden>
+<section>
+  <div class="row floorBar"><b id="pHeading"></b><button id="pPhoto" aria-pressed="false">Compare image</button></div>
+  <p id="pOrientation"></p>
+  <div id="floorMap"></div>
+  <div class="legend"><span><i style="background:#c9d6cb"></i>Wall</span><span><i style="background:#ffbf70"></i>Door</span><span><i style="background:#5ad5b4"></i>Proposed walk</span><span><i style="background:#4b8493"></i>Saved</span></div>
+  <div id="pReadout" aria-live="polite"></div>
+  <div class="row" id="pMatches"><button id="pBack">‹</button><b id="pRank"></b><button id="pForward">›</button><button id="pPin">Pin end on map</button></div>
+  <div id="pList"></div>
+  <div id="pHistory"></div>
+</section>
+<section>
+  <div class="row floorBar"><button id="pSetup" aria-pressed="true">1 · Plan</button><button id="pWalk" aria-pressed="false">2 · Walk</button><button id="pFiles" aria-pressed="false">3 · Save</button></div>
+  <p id="pNote" role="status"></p>
+  <div id="pSetupArea">
+    <details id="pPaste"><summary>Paste a floor reference from ChatGPT</summary>
+      <button id="pPrompt">Copy conversion prompt</button>
+      <label>Topology input<textarea rows="5" id="pJson" maxlength="160000" placeholder="Paste nina.plan/1 or nina.floor/1 JSON"></textarea></label>
+      <button class="primary" id="pUse">Use reference</button>
+      <textarea id="pPromptText" readonly hidden>{{prompt.txt}}</textarea>
+    </details>
+    <label>Floor picture · PNG, JPEG or WebP<input id="pPicture" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <div id="pCalibration" hidden>
+      <canvas id="pCanvas"></canvas>
+      <div class="row"><button id="pRotate">Rotate ↶</button><button id="pCrop">Crop</button><button id="pMeasure">Set scale</button></div>
+      <div class="row"><label>Known metres<input id="pMetres" type="number" step=".01" min=".05" placeholder="5.28"></label><label>Metres per cell<input id="pCell" type="number" step=".05" min=".05" max="2" value=".25"></label></div>
+      <details id="pGemini" hidden><summary>Extract with Gemini Flash</summary>
+        <p>Only send a floor plan you may share with Google. The selected crop leaves this device. Free-tier data may be used for product improvement. Charges depend on the project.</p>
+        <label>Mapper staff access code<input type="password" id="pAccess" autocomplete="off" placeholder="Separate from the Gemini key"></label>
+        <button id="pSend" class="primary">Send crop to Gemini</button>
+        <p id="pResult" role="status"></p>
+      </details>
+      <p id="pScaleText">Tap Set scale and mark both ends of a printed dimension.</p>
+    </div>
+    <div class="row"><label>Grid width<input id="pCols" type="number" min="8" max="64" value="25"></label><label>Sensitivity<input id="pInk" type="number" min="1" max="95" value="15"></label>
+    <button id="pBuild">Convert</button></div>
+    <label>Floor name<input id="pName" maxlength="70"></label>
+    <div class="row"><label>Site<input id="pSite" maxlength="50"></label><label>Building<input id="pBuilding" maxlength="50"></label><label>Floor<input id="pFloor" maxlength="50"></label></div>
+    <label>Map up points toward<input id="pUp" maxlength="100"></label>
+    <label>Tap map to<select id="pTool"><option value="start">Set starting point</option><option value="label">Place or edit label</option><option value="#">Draw wall</option><option value=".">Clear wall</option><option value="+">Mark door</option><option value="?">Mark unknown</option><option value="scale">Calibrate from two points</option></select></label>
+    <div id="pEdit" hidden><label>Place name<input id="pPlace" maxlength="50"></label><label>Landmark or cue<input id="pLandmark" maxlength="100"></label><button id="pApply">Update label</button></div>
+    <div class="row"><label>Counted steps<input id="pCount" value="8" type="number" min="1" max="200"></label><label>Cells per step<input id="pScale" value="1" type="number" min=".1" max="12" step=".001"></label></div>
+    <div class="row"><button id="pRevert">Undo edit</button><button id="pDemo" class="primary">Try sample walk</button></div>
+    <p>Use a straight-on, cropped plan. Check every opening and close the outside boundary. Pale spaces are only possible floor.</p>
+  </div>
+  <div id="pWalkArea" hidden>
+    <div id="pFirst"><label>Initial direction on plan<select id="pBearing"><option value="0">→ Right</option><option value="90">↓ Down</option><option value="180">← Left</option><option value="270">↑ Up</option></select></label></div>
+    <div id="pRelative" hidden>
+      <label>Turn since last leg · degrees<input type="number" min="-180" max="180" id="pAngle" value="0"></label>
+      <div class="row"><button data-angle="-90">Left</button><button data-angle="0">Ahead</button><button data-angle="90">Right</button><button data-angle="180">Back</button></div>
+    </div>
+    <div class="row"><label>Steps<input type="number" min="1" max="200" id="pSteps" placeholder="Count"></label><button id="pMotion">Start motion</button></div>
+    <label>Label at arrival<input id="pLabel" maxlength="50" placeholder="Kitchen door"></label>
+    <label>Orientation cue on arrival<input id="pCue" maxlength="100" placeholder="Window on left, sink ahead"></label>
+    <div class="row"><button id="pAdd" class="primary">Match leg</button><button id="pUndo">Undo leg</button></div>
+    <button id="pKeep">Keep this walk locally</button>
+    <p>Start motion before turning. Hold the phone flat, top forward. Stop at each bend. Check the estimated turn and count before matching.</p>
+  </div>
+  <div id="pFilesArea" hidden>
+    <button id="pExport" class="primary">Export floor draft</button>
+    <div class="row"><button id="pWorld">MiniHack JSON</button><button id="pAscii">Text map</button></div>
+    <label>Reopen floor draft<input type="file" accept=".json,application/json" id="pImport"></label>
+    <button id="pReset">Reset to sample</button>
+    <p>Export includes the grid, labels, cues and walks. It omits the original image and raw motion. Only exported drafts survive reload.</p>
+  </div>
+</section>
+</div>

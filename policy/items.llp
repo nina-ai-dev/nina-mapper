@@ -1,0 +1,8 @@
+% Candidate shared vocabulary. The host declares a fresh member per proposal digest.
+catalog review_items 1.
+type review_item open.
+type review_method open.
+type review_scope open.
+bwd verified_by(review_item, review_method).
+bwd requires_scope(review_item, review_scope).
+interface review_contract (review_item) : one verified_by one requires_scope.

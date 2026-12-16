@@ -1,0 +1,6 @@
+checked(patcha) 1
+checked(patchb) 1
+commit_request(patcha) 1
+commit_request(patchb) 1
+consented(patcha) 1
+consented(patchb) 1
