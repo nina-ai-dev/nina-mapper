@@ -1,2 +1,2 @@
 # Preserve the full width of every row in the exported character grid.
-example/apartment/map.txt whitespace=-trailing-space
+example/evacuation/map.txt whitespace=-trailing-space

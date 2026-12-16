@@ -2,7 +2,7 @@
 
 The [reusable prompt](prompt.txt) works with a photo alone. For an assistant with access to this checkout, attach the picture and use this version. Replace the three location fields with known identifiers if available.
 
-> Work from the root of nina-mapper. Read walk/prompt.txt for the exchange format, walk/reference.js for the compiler, walk/floor-core.js for the draft checks and example/apartment/plan.json for a worked example. Use the attached floor plan as the sole source of this floor's geometry. Site [ ], building [ ], floor [ ]. Leave missing identifiers empty.
+> Work from the root of nina-mapper. Read walk/prompt.txt for the exchange format, walk/reference.js for the compiler, walk/floor-core.js for the draft checks and example/evacuation/plan.json for a worked example. Use the attached floor plan as the sole source of this floor's geometry. Site [ ], building [ ], floor [ ]. Leave missing identifiers empty.
 >
 > Follow the prompt's geometry and uncertainty rules. Save your result in a new folder under private/ as plan.json. Record which printed lengths establish scale, other dimensions used as checks, approximate walls, uncertain openings and orientation in review.md. Keep the original photo out of web/. Run node walk/convert.cjs private/FLOOR/plan.json private/FLOOR --preview with the actual folder name. Fix any errors and compare the resulting map.txt to the photograph visually. Trace a plausible walk from the hall, listing its tentative doors. Keep unconfirmed gaps closed. Give me the preview path and any points a person must check. Do not edit the validator to make a plan pass. Do not publish.
 
@@ -20,12 +20,12 @@ Open [Mapper](../web/mapper.html#plan) and choose **Floor plan**. Expand **Paste
 Node 22 was used for the converter. No npm dependencies are needed for compilation. The directory argument is optional. Supplying it overwrites the generated files of the same names. Use a fresh private directory for each new plan.
 
 ```sh
-node walk/convert.cjs example/apartment/plan.json
-node walk/convert.cjs example/apartment/plan.json private/apartment --preview
+node walk/convert.cjs example/evacuation/plan.json
+node walk/convert.cjs example/evacuation/plan.json private/evacuation --preview
 node walk/test_floor.cjs
 ```
 
-Open `private/apartment/preview.html` in a browser. The generated preview embeds the draft, so keep it with the same audience as the plan. The main plugin page only embeds a synthetic example. For a raw `nina.floor/1` file the CLI performs the same validation before export. The source [compiler](reference.js) and [validator](floor-core.js) are shared with the browser.
+Open `private/evacuation/preview.html` in a browser. The generated preview embeds the draft, so keep it with the same audience as the plan. The main plugin page only embeds a synthetic example. For a raw `nina.floor/1` file the CLI performs the same validation before export. The source [compiler](reference.js) and [validator](floor-core.js) are shared with the browser.
 
 ## Local conversion from a photograph
 
@@ -33,7 +33,7 @@ Choose **Floor picture**. Rotate the source until the walls are horizontal and v
 
 The [line detector](scan.js) computes pixels per cell as the distance between the two clicked pixels divided by the known length, multiplied by metres per cell. It scans for long dark horizontal and vertical strokes at five nearby slopes, drops small isolated components, and projects the remaining strokes onto square cells. Raising sensitivity admits lighter strokes. It accepts a crop up to 64 × 80 cells. Phone perspective, lettering, window frames, double walls and short lines can produce errors. The scale is uniform. Check it against another dimension near the far edge. If it varies substantially, use a flatter photograph or the measured box input.
 
-The detector classifies unmarked paper as potential floor. Check the perimeter first, fill gaps and mark uncertain areas as unknown. Use a wall to close off margins or printed gaps. A door is a possible crossing. Seeing white paper cannot prove access. Graphic conversion does not determine room identities. The [worked example](../example/apartment/README.md) records the manual interpretation used for this image.
+The detector classifies unmarked paper as potential floor. Check the perimeter first, fill gaps and mark uncertain areas as unknown. Use a wall to close off margins or printed gaps. A door is a possible crossing. Seeing white paper cannot prove access. Graphic conversion does not determine room identities. The [worked example](../example/evacuation/README.md) shows a manual transcription of a public evacuation diagram.
 
 ## Match walks to the floor
 
@@ -49,4 +49,4 @@ Compare alternatives or pin a known endpoint. Add labels and approach cues. **Ke
 
 The [field model](../field.yaml) gives the future provider a place for each part of the survey. Resolve site, building and storey against known IDs. Give the draft its own floor plan revision and coordinate frame. Groups of boxes can describe one space. An internal seam in a hall needs no door entity. Inspect genuine portals on both sides. Store each walk as observations with approach-dependent cues. Require explicit public visibility, operating conditions, mobility review and a checked directed passage before [publication](../DESIGN.md). No import path in this card grants those permissions. Staff previews have no authentication or hosted storage.
 
-After editing browser sources run `python3 walk/build.py`. With the [browser test prerequisites](README.md#nina-integration-and-reproducible-checks), run `node walk/test_plan_browser.cjs`. Optionally set `FLOOR_PICTURE` to the original 656 × 809 apartment PNG for the photographed calibration trial. The trial uses taps specific to that photograph. The generic tests use the reference alone.
+After editing browser sources run `python3 walk/build.py`. With the [browser test prerequisites](README.md#nina-integration-and-reproducible-checks), run `node walk/test_plan_browser.cjs`.

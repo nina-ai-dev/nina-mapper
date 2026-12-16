@@ -3,6 +3,3 @@ __pycache__/
 .pytest_cache/
 
 private/
-
-# a real dwelling transcription: keep out of the public repo
-example/apartment/

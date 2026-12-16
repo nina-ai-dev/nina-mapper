@@ -1,0 +1,23 @@
+{
+  "format":"nina.plan/1", "state":"unreviewed",
+  "name":"Evacuation sample · corridor detail (test scale)",
+  "site":"", "building":"Muster Firma", "floor":"",
+  "up":"Top of sheet, toward offices 7.04–7.10",
+  "cols":51, "rows":20, "metres":0.5, "start":[11,13],
+  "spaces":[
+    {"box":[1,7,8,18],"label":"West stair lobby","point":[6,16],"cue":"Exit sign at the west stair. Stair and lift details omitted."},
+    {"box":[8,12,17,18],"label":"Standort","point":[11,13],"cue":"Yellow dot. Short arrows point down and right."},
+    {"box":[10,4,14,12],"label":"7.02","cue":"Door toward the location marker"},
+    {"box":[14,4,17,10],"label":"7.03","cue":"Door toward the corridor bend"},
+    {"box":[14,10,17,12],"label":"Bend","cue":"Joins the two stretches of green corridor"},
+    {"box":[17,10,49,13],"label":"Main corridor","cue":"Repeated right arrows toward the stair signs"},
+    {"box":[17,1,29,10],"label":"7.04–7.06","cue":"Open office with three door symbols"},
+    {"box":[29,1,34,10],"label":"7.07","cue":"Beside the open office"},
+    {"box":[34,1,38,10],"label":"7.08","cue":"One doorway on the corridor"},
+    {"box":[38,1,45,10],"label":"7.09–7.10","cue":"Two doors on the same side"},
+    {"box":[45,1,49,10],"label":"7.11","cue":"Last office before the crop edge"}
+  ],
+  "openings":[[8,15,8,16],[12,12,13,12],[16,10,16,10],[15,12,16,12],[17,11,17,11],
+    [18,10,18,10],[23,10,23,10],[27,10,27,10],[32,10,32,10],[36,10,36,10],
+    [40,10,40,10],[43,10,43,10],[48,10,48,10]]
+}

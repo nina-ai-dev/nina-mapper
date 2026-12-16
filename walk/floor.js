@@ -55,7 +55,7 @@ function floorStudio(){
       if(y<8 && x===16)return y===4?'+':'#';
       return '.';
     }).join(''));
-    const f=fresh(g,'sample','Sample apartment',.5);
+    const f=fresh(g,'sample','Sample office',.5);
     f.active=blank([3,11],1);
     f.labels=[{point:[3,11],label:'Entrance',cue:'Face along the hall.'}];
     install(f);

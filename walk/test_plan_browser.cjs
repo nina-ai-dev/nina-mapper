@@ -1,7 +1,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
-const plan=require('../example/apartment/plan.json');
+const plan=require('../example/evacuation/plan.json');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME});
   try{
@@ -18,9 +18,9 @@ const plan=require('../example/apartment/plan.json');
     await paste({...plan,openings:[[1,1,1,1]]});
     assert.match(await p.innerText('#pNote'),/shared wall/);
     await paste(plan);
-    assert.equal(await p.locator('#floorMap .wm-cell').count(),44*31);
-    assert.equal(await p.locator('#pList button').count(),9);
-    assert.match(await p.innerText('#pHeading'),/0.25 m/);
+    assert.equal(await p.locator('#floorMap .wm-cell').count(),51*20);
+    assert.equal(await p.locator('#pList button').count(),11);
+    assert.match(await p.innerText('#pHeading'),/0.5 m/);
     if(process.env.PLAN_PREVIEW)await p.screenshot({path:process.env.PLAN_PREVIEW,fullPage:true});
     await p.click('#pList button:nth-child(4)');
     await p.fill('#pPlace','Room 4');
@@ -31,13 +31,13 @@ const plan=require('../example/apartment/plan.json');
     await p.fill('#pFloor','L1');
     await p.fill('#pScale','2');
     await p.click('#pWalk');
-    await p.fill('#pSteps','1');
+    await p.fill('#pSteps','2');
     await p.click('#pAdd');
-    await p.fill('#pSteps','7');
+    await p.fill('#pSteps','1');
     await p.fill('#pAngle','-82');
     await p.fill('#pLabel','End test');
     await p.click('#pAdd');
-    assert.match(await p.innerText('#pReadout'),/20,12/);
+    assert.match(await p.innerText('#pReadout'),/15,11/);
     await p.click('#pKeep');
     await p.click('#pFiles');
     const downloaded=p.waitForEvent('download');
@@ -56,24 +56,6 @@ const plan=require('../example/apartment/plan.json');
     assert(!(await p.innerText('body')).includes('End test'));
     await p.click('#plan');
     await p.setViewportSize({width:1160,height:1040});
-    // Optional real-photo calibration trial. The browser decodes the original locally.
-    if(process.env.FLOOR_PICTURE){
-      await p.setInputFiles('#pPicture',process.env.FLOOR_PICTURE);
-      await p.click('#pRotate');
-      await p.locator('#pCanvas').scrollIntoViewIfNeeded();
-      const tap=async(x,y)=>p.evaluate(([x,y])=>{
-        const c=document.querySelector('#pCanvas'),b=c.getBoundingClientRect();
-        c.dispatchEvent(new MouseEvent('click',{clientX:b.left+x/c.width*b.width,clientY:b.top+y/c.height*b.height}));
-      },[x,y]);
-      await p.click('#pCrop');await tap(45,64);await tap(643,476);
-      await p.click('#pMeasure');await tap(72,90);await tap(80,376);
-      await p.fill('#pMetres','5.28');
-      await p.click('#pBuild');
-      assert.match(await p.innerText('#pHeading'),/0.25 m/);
-      assert(await p.locator('#floorMap .wall').count()>100);
-      await p.click('#pPhoto');
-      assert(await p.locator('#floorMap.comparing').isVisible());
-    }
     assert.deepEqual(errors,[]);
     console.log('Floor card reference import, edit, matching, save, reopen, layout and isolation passed.');
   }finally{await browser.close();}

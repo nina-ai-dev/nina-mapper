@@ -17,14 +17,14 @@ The [Mapper service](service/README.md) provides the visitor QR endpoint and opt
 
 ## Start with a floor plan
 
-Use the [photo conversion prompt](walk/prompt.txt) with a drawing, then paste the result into [Floor plan](web/mapper.html#plan) and annotate it. The [technician guide](walk/TECHNICIAN.md) includes a prompt for an agent with source access, local photo conversion, metre calibration, motion matching and export. The [apartment example](example/apartment/README.md) includes a scaled plan, an editable draft and MiniHack grid.
+Use the [photo conversion prompt](walk/prompt.txt) with a drawing, then paste the result into [Floor plan](web/mapper.html#plan) and annotate it. The [technician guide](walk/TECHNICIAN.md) includes a prompt for an agent with source access, local photo conversion, metre calibration, motion matching and export. The [evacuation example](example/evacuation/README.md) includes a schematic corridor at a synthetic test scale, an editable draft and MiniHack grid.
 
 ```sh
-node walk/convert.cjs example/apartment/plan.json private/apartment --preview
+node walk/convert.cjs example/evacuation/plan.json private/evacuation --preview
 node walk/test_floor.cjs
 ```
 
-Open `private/apartment/preview.html` to inspect the example without copying JSON.
+Open `private/evacuation/preview.html` to inspect the example without copying JSON.
 
 ## What is here
 
