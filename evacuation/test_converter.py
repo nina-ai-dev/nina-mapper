@@ -56,13 +56,22 @@ class Plans(unittest.TestCase):
             self.assertIn('id="local-floor"',(path/'preview.html').read_text())
             self.assertEqual((path/'review.html').read_text().count('<line '),3)
 
+    def test_repeated_plan(self):
+        self.data['input_sha256']='a'*64
+        first=self.build()['provenance']
+        self.raw['arrows']=[]
+        second=self.build()['provenance']
+        self.assertEqual(first['root'],second['root'])
+        self.assertNotEqual(first['observation_sha256'],second['observation_sha256'])
+
     def test_graph(self):
         result=self.build()
         net=result['network']
-        a,r,b,s=net['passages']
+        a,b=net['passages']
         self.assertEqual(a['ends_at'],b['starts_at'])
-        self.assertEqual((r['starts_at'],r['ends_at']),(a['ends_at'],a['starts_at']))
-        self.assertEqual([r['evidence'],s['evidence']],['not_witnessed']*2)
+        self.assertEqual({p['source'] for p in net['passages']},{'plan'})
+        self.assertEqual(result['provenance']['trust'],0.65)
+        self.assertEqual(result['provenance']['id_scope'],'observation')
         self.assertFalse(any(p['walked'] or p['public'] for p in net['passages']))
         self.assertEqual(net['by_exit'][0]['printed_upstream'],['a1','a2'])
         t=result['topology']
@@ -78,10 +87,11 @@ class Plans(unittest.TestCase):
         net=out['network']
         pts={p['id']:p for p in net['points']}
         self.assertTrue(all(p['in_zone'] for p in pts.values()))
-        self.assertEqual([pts[k]['type'] for k in net['ends_escape']],['exit_point','assembly_point'])
-        self.assertEqual([p['type'] for p in net['passages']],['escape_passage','passage']*2)
+        self.assertEqual([pts[e['at']]['type'] for e in net['by_exit']],['exit_point'])
+        self.assertIn(dict(type='place',role='outdoor_place',xy=[930,810]),out['topology']['features'])
+        self.assertEqual([p['type'] for p in net['passages']],['passage']*2)
         self.assertEqual({p['state'] for p in net['passages']},{'unsure'})
-        self.assertFalse(net['flaw_nowhere'])
+        self.assertFalse(net['no_exit_chain'])
         links=out['topology']['vertical_links']
         self.assertEqual([l['kind'] for l in links],['stairs','lift'])
         for link in links:
@@ -90,7 +100,7 @@ class Plans(unittest.TestCase):
 
     def test_disconnected_cycle(self):
         self.raw['arrows'] += [[100,100,200,100],[200,100,100,100],[200,200,930,810]]
-        self.assertEqual(self.build()['network']['flaw_nowhere'],['a3','a4'])
+        self.assertEqual(self.build()['network']['no_exit_chain'],['a3','a4','a5'])
 
     def test_no_invented_gap_or_door(self):
         self.raw['arrows'][1][-1]=595

@@ -48,7 +48,7 @@ def exit_index(exits,points,passages):
     """Trace backward on printed runs only. Never connect two near misses."""
     records=[]
     for f in exits:
-        if f['role'] not in ('exit','assembly_point'):
+        if f['role']!='exit':
             continue
         reachable={f['at']}
         ids=set()
@@ -77,14 +77,14 @@ def compile_floor(response):
     notes=list(raw['uncertain'])
     labels=[]
     points={}
-    def point(p,kind='navigable_point',zone='floor'):
+    def point(p,kind='navigable_point'):
         key=tuple(p)
         if key not in points:
-            points[key]=dict(id='p'+str(len(points)+1),type=kind,xy=p,in_zone=zone)
+            points[key]=dict(id='p'+str(len(points)+1),type=kind,xy=p,in_zone='floor')
         elif kind!='navigable_point':
             if points[key]['type'] not in ('navigable_point',kind):
                 raise ValueError('conflicting endpoint types')
-            points[key].update(type=kind,in_zone=zone)
+            points[key].update(type=kind,in_zone='floor')
         return points[key]['id']
 
     def cell(p):
@@ -97,7 +97,8 @@ def compile_floor(response):
         cells[y][x]='.'
         labels.append(dict(point=[x,y],label=label[:50],cue=cue[:100]))
 
-    # Observed and unwitnessed directions are distinct. Share only exact endpoints.
+    # A poster contributes one observation per drawn direction. Cell adjacency
+    # belongs to the world, and carries no evidence of a walk in either direction.
     observed=list(dict.fromkeys(tuple(a) for a in raw['arrows']))
     if len(observed)!=len(raw['arrows']):
         notes.append('Duplicate traces retained in the source only.')
@@ -105,20 +106,21 @@ def compile_floor(response):
     for i,edge in enumerate(observed,1):
         a,b=list(edge[:2]),list(edge[2:])
         start,end=point(a),point(b)
-        common=dict(state='unsure',public=False,walked=False)
-        passages.append(dict(**common,id=f'a{i}',type='escape_passage',starts_at=start,ends_at=end,evidence='printed_arrow'))
-        if edge[2:]+edge[:2] not in observed:
-            passages.append(dict(**common,id=f'r{i}',type='passage',starts_at=end,ends_at=start,evidence='not_witnessed',reverse_of=f'a{i}'))
+        passages.append(dict(id=f'a{i}',type='passage',starts_at=start,ends_at=end,
+                             evidence='printed_arrow',source='plan',state='unsure',public=False,walked=False))
 
     features=[]
-    for kind in ('exits','assembly','here'):
+    for kind in ('exits','here'):
         for p in raw[kind]:
-            label={'exits':'Exit','assembly':'Assembly point','here':'You are here'}[kind]
-            role={'exits':'exit','assembly':'assembly_point','here':'you_are_here'}[kind]
-            endpoint={'exits':'exit_point','assembly':'assembly_point','here':'navigable_point'}[kind]
-            at=point(p,endpoint,'grounds' if kind=='assembly' else 'floor')
+            label='Exit' if kind=='exits' else 'You are here'
+            role='exit' if kind=='exits' else 'you_are_here'
+            endpoint='exit_point' if kind=='exits' else 'navigable_point'
+            at=point(p,endpoint)
             features.append(dict(type=endpoint,role=role,at=at,xy=p))
             marker(p,label,'Printed mark · verify position')
+    for p in raw['assembly']:
+        # A printed outdoor place has no indoor cell or passage endpoint.
+        features.append(dict(type='place',role='outdoor_place',xy=p))
     if len(raw['here'])!=1:
         notes.append('Set a start manually. No unique position marker.')
     for s in raw['signs']:
@@ -160,19 +162,20 @@ def compile_floor(response):
         marker([(gap[0]+gap[2])//2,(gap[1]+gap[3])//2],f'Door? {i}','Check this opening in person')
     for s in raw['signs']:
         marker(s['point'],s['code'],'Printed sign · check identification')
-    if len(features)+len(spaces)+len(observed)+len(portals)>60:
+    if len(features)-len(raw['assembly'])+len(spaces)+len(observed)+len(portals)>60:
         notes.append('Card label limit reached. See topology and network for all observations.')
     topology=dict(storey=dict(id='floor',type='storey',label=raw['storey']),spaces=spaces,
                   portals=portals,features=features,vertical_links=links,lifts=lifts)
-    if raw['assembly']:
-        topology['grounds']=dict(id='grounds',type='place',verified=False)
     index=exit_index(features,{p['id']:p['xy'] for p in points.values()},passages)
     reaching={a for entry in index for a in entry['printed_upstream']}
-    nowhere=[e['id'] for e in passages if e['type']=='escape_passage' and e['id'] not in reaching]
+    nowhere=[e['id'] for e in passages if e['id'] not in reaching]
     network=dict(points=list(points.values()),passages=passages,by_exit=index,
-                 ends_escape=[e['at'] for e in index],flaw_nowhere=nowhere)
+                 no_exit_chain=nowhere)
     source={k:response[k] for k in ('model','version','prompt_sha256','input_sha256','width','height') if k in response}
     source['observation_sha256']=sha256(json.dumps(raw,sort_keys=True).encode()).hexdigest()
+    # Count retries of a single input as one source, independent of prompt version.
+    source.update(source='plan',trust=0.65,id_scope='observation',
+                  root=source.get('input_sha256') or source['observation_sha256'])
     d=dict(format='nina.floor/1',state='unreviewed',source='picture',floor=raw['storey'],
            name='Evacuation plan · staff review',metres=None,grid=[''.join(r) for r in cells],
            labels=labels,walks=[],active=dict(start=cell(raw['here'][0]) if len(raw['here'])==1 else None,

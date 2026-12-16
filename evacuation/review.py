@@ -16,7 +16,7 @@ def write_review(folder, draft, png):
     width, height = source['width'], source['height']
     net, topo = data['network'], data['topology']
     pts = {p['id']: p['xy'] for p in net['points']}
-    layers = {'Spaces': [], 'Door candidates': [], 'Signs': [], 'Arrows': [], 'No end found': [], 'Endpoints': []}
+    layers = {'Spaces': [], 'Door candidates': [], 'Signs': [], 'Arrows': [], 'No exit chain': [], 'Endpoints': []}
 
     def xy(p):
         return p[0]*width/1000, p[1]*height/1000
@@ -37,14 +37,14 @@ def write_review(folder, draft, png):
     for feature in topo['features']:
         x, y = xy(feature['xy'])
         text = feature.get('code', feature['role'])
-        layer = 'Signs' if 'code' in feature else 'Endpoints'
+        layer = 'Signs' if 'code' in feature or feature['type']=='place' else 'Endpoints'
         layers[layer].append(f'<circle cx="{x}" cy="{y}" r="6"/><text x="{x+7}" y="{y-6}">{escape(text)}</text>')
     for edge in net['passages']:
         if edge['evidence'] != 'printed_arrow':
             continue
         a, b = pts[edge['starts_at']], pts[edge['ends_at']]
         i = edge['id']
-        layer = 'No end found' if i in net['flaw_nowhere'] else 'Arrows'
+        layer = 'No exit chain' if i in net['no_exit_chain'] else 'Arrows'
         layers[layer].append(f'<line {line(a,b)}><title>{i} · {a} → {b}</title></line>')
 
     parts, buttons = [], []
@@ -71,11 +71,11 @@ line:hover{{stroke-width:4}} #photo{{opacity:.76}}
 <header><strong>Staff draft · floor {escape(draft['floor'] or 'unknown')} · no route approved</strong>
  · <a href="preview.html#plan">Open editable grid</a>
 <div><label><input type="checkbox" data-layer="photo" checked>Photo</label>{''.join(buttons)}</div>
-Check each arrowhead against the paper. Red traces have no exact chain to a marked endpoint. Hover for IDs.</header>
+Check each arrowhead against the paper. Red traces have no exact chain to a marked exit. Hover for IDs.</header>
 <svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg">
 <image id="photo" href="data:image/png;base64,{b64encode(png).decode()}" width="{width}" height="{height}"/>
 {''.join(parts)}</svg>
-<header>Check disconnected traces · {', '.join(net['flaw_nowhere']) or 'none'}<ul>{notes}</ul></header>
+<header>Check disconnected traces · {', '.join(net['no_exit_chain']) or 'none'}<ul>{notes}</ul></header>
 <script>
 for(const input of document.querySelectorAll('input')){{
   input.onchange=()=>document.getElementById(input.dataset.layer).style.display=input.checked?'':'none';
