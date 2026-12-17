@@ -8,6 +8,10 @@ if(['http:','https:'].includes(location.protocol)){
     else if(reply.status!==404)service={routes:{}};
   } catch{service={routes:{}};}
 }
+function staffHeaders(code){
+  if(service?.local_staff)return {'X-Mapper-Local':'1'};
+  return {Authorization:'Bearer '+code};
+}
 let handoffId=0,expiryTimer;
 function resetHandoff(){
   handoffId++;clearTimeout(expiryTimer);
@@ -19,6 +23,7 @@ function resetHandoff(){
 if(service){
   el('handoff').hidden=!Object.keys(service.routes).length;
   el('pGemini').hidden=!service.vision;
+  el('pAccess').closest('label').hidden=!!service.local_staff;
   for(const id of ['target','plan','staff'])el(id).addEventListener(id==='target'?'change':'click',resetHandoff);
   resetHandoff();
   el('makeQr').onclick=async()=>{

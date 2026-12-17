@@ -569,7 +569,8 @@ function mapEditor(E){
     const pending=atFloor()&&data().pending;
     const methods=[...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],...(pending?[]:[['layer','Underlay on this level']])];
     form('Photo of the plan','<img alt="Selected plan">'+opt('Method','Use this image',methods,methods[0][0])+
-      (enabled?'<div id="edAuth">'+opt('Model','Model',['gemini-3.8-flash','gemini-3.6-flash'],'gemini-3.8-flash')+input('Code','Mapper staff code','','type="password" autocomplete="off"')+
+      (enabled?'<div id="edAuth">'+opt('Model','Model',['gemini-3.8-flash','gemini-3.6-flash'],'gemini-3.8-flash')+
+       (service.local_staff?'':input('Code','Mapper staff code','','type="password" autocomplete="off"'))+
        '<p>Convert sends this photo through the host to Google Gemini. Only send a plan you can share.</p></div>':
        '<p>Local mode · Open the host editor to use Gemini. Trace grid detects lines only.</p>')+
        (inCatalog()?'<p>Plan for <b>'+esc(siteTitle())+'</b>. Other floors stay unchanged.</p>':'<p>Conversion replaces the open map. Download first to keep edits.</p>'),'Convert',async()=>{
@@ -582,9 +583,10 @@ function mapEditor(E){
         const grid=scanGrid(img.getContext('2d').getImageData(0,0,img.width,img.height),0,[0,0,img.width,img.height],pitch);
         install(E.fromFloor({grid,labels:[],walks:[],floor:'New level'}),img);toggle(false);return;
       }
-      const code=$('Code').value.trim();
-      if(!code)throw Error('Enter the Mapper staff code.');
-      $('Code').value='';$('OK').disabled=true;$('Method').disabled=true;
+      const code=$('Code')?.value.trim();
+      if(!service.local_staff&&!code)throw Error('Enter the Mapper staff code.');
+      if($('Code'))$('Code').value='';
+      $('OK').disabled=true;$('Method').disabled=true;
       const abort=new AbortController(),start=Date.now();
       const tick=()=>{$('Progress').textContent='Converting on host · '+Math.floor((Date.now()-start)/1000)+' s · Close to cancel'};
       tick();const timer=setInterval(tick,1000),timeout=setTimeout(()=>abort.abort(),135000);
@@ -592,9 +594,9 @@ function mapEditor(E){
       try{
         const body=new FormData();body.append('model',$('Model').value);
         body.append('picture',await new Promise(r=>img.toBlob(r,'image/png')),'plan.png');
-        const res=await fetch('/mapper-api/plan',{method:'POST',headers:{Authorization:'Bearer '+code},body,signal:abort.signal});
+        const res=await fetch('/mapper-api/plan',{method:'POST',headers:staffHeaders(code),body,signal:abort.signal});
         const data=await res.json().catch(()=>({}));
-        if(!res.ok)throw Error(data.error||(res.status===403?'Check the staff code.':'Conversion failed. The current level is unchanged.'));
+        if(!res.ok)throw Error(data.error||(res.status===403?(service.local_staff?'Local access failed. Check the host staff file.':'Check the staff code.'):'Conversion failed. The current level is unchanged.'));
         if(!dialog.open||abort.signal.aborted)return false;
         const map=E.fromFloor(checkFloor(data));
         install(map,img);toggle(false);setTip('Converted in '+((Date.now()-start)/1000).toFixed(1)+' s · dashed items need checking.');

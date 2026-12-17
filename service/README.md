@@ -18,9 +18,17 @@ private/.venv/bin/python -m service.app --staff-file private/staff.code
 
 Open [the loopback preview](http://127.0.0.1:8791). No apartment plan or private file is served. Without `--catalog` this uses the three synthetic office routes. Without `--staff-file` extraction is disabled. Read the access code locally from the file using a trusted editor. Do not enter a Google API key in the card.
 
+To skip code entry on a trusted single-user workstation, launch the local preview with the following command.
+
+```sh
+private/.venv/bin/python -m service.app --staff-file private/staff.code --local-staff
+```
+
+Open [the floor catalog](http://127.0.0.1:8791/#plan) or [localhost](http://localhost:8791/#plan). This option trusts users and processes on the host. The server checks its staff file and accepts conversion requests from the loopback interface with matching browser origin and host. The browser receives no staff code. Keep this listener off proxies and tunnels. The option is incompatible with `--origin` and `--editor-lan`. Those modes still require a staff code.
+
 For the [surveyor editor](../walk/EDITOR.md), use [the site catalog](http://127.0.0.1:8791/#plan) or run `private/.venv/bin/python -m service.app --editor-lan` for a trusted Wi-Fi trial with public material. This prints the phone URL. The new staff-only `POST /mapper-api/plan` takes the picture and optional model, and returns a validated floor draft. The phone trial uses HTTP and excludes visitor routes and QR handoff. The normal listener remains on loopback.
 
-**Try Gemini.** Select Floor plan → Single floor tools, choose the picture, rotate, crop and set a scale using a known printed length. Open **Extract with Gemini Flash**, enter the Mapper staff code, then choose **Send crop to Gemini**. Only this action sends the crop. A smaller side length than 32 pixels, grid overflow, invalid geometry or a room with no interior cells can cause rejection. The original drawing and current draft remain available on failure. Use **Convert** for local line detection.
+**Try Gemini.** Select Floor plan → Single floor tools, choose the picture, rotate, crop and set a scale using a known printed length. Open **Extract with Gemini Flash**, enter the Mapper staff code if prompted, then choose **Send crop to Gemini**. Only this action sends the crop. A smaller side length than 32 pixels, grid overflow, invalid geometry or a room with no interior cells can cause rejection. The original drawing and current draft remain available on failure. Use **Convert** for local line detection.
 
 The backend reads Nina's owner-only `~/.config/fsttm/gemini.key`. Set `MAPPER_GEMINI_KEY_FILE` for another file. Rotate the staff code by replacing its file. The access check reads it per request. Protect the staff UI and extraction endpoint with the deployment's existing staff controls as well. Any person at an open shared card can read unexported drafts.
 

@@ -82,8 +82,10 @@ def digest(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True).encode()).hexdigest()
 
 
-def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=vision.extract, *, editor_lan=False, observe=poster.observe):
+def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=vision.extract, *, editor_lan=False, observe=poster.observe, local_staff=False):
     u=urlsplit(public_base)
+    if local_staff and (editor_lan or not staff_file or u.scheme!='http' or u.hostname not in ('127.0.0.1','localhost')):
+        raise ValueError('Automatic staff access requires a loopback-only preview and a staff file.')
     if editor_lan:
         addr=ipaddress.IPv4Address(u.hostname)
         if not any(addr in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','127.0.0.0/8')) or catalog:
@@ -97,8 +99,16 @@ def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=
     tickets={}
     lock=threading.Lock()
 
+    # Opt-in for a trusted local workstation. Never enable on the LAN or proxy listener.
+    local_hosts={host+(f':{u.port}' if u.port and u.port!=80 else '') for host in ('127.0.0.1','localhost')}
     @app.before_request
     def guard():
+        if local_staff:
+            if request.remote_addr!='127.0.0.1' or request.host not in local_hosts:
+                abort(403)
+            if request.method=='POST' and request.headers.get('Origin')!='http://'+request.host:
+                abort(403)
+            return
         if editor_lan and (request.host!=u.netloc or request.endpoint not in ('routes','card','convert_plan')):
             abort(403)
         if request.method=='POST' and request.headers.get('Origin') not in (None,origin):
@@ -110,6 +120,8 @@ def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=
         r.headers['Referrer-Policy']='no-referrer'
         r.headers['X-Content-Type-Options']='nosniff'
         r.headers['Permissions-Policy']='accelerometer=(self), gyroscope=(self), camera=(), geolocation=()'
+        if local_staff:
+            r.headers['Content-Security-Policy']="frame-ancestors 'self'"
         if request.endpoint=='card':
             r.headers['Permissions-Policy']='accelerometer=(self), gyroscope=(self), camera=(self), geolocation=()'
         if request.path.startswith('/breadcrumbs'):
@@ -126,7 +138,7 @@ def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=
         if editor_lan:
             return jsonify(routes={},vision=False,editor=bool(staff_file),editor_only=True,demo=False,loopback=False)
         values,until,demo=read_catalog(catalog,int(clock()))
-        return jsonify(routes=values,expires=until,demo=demo,vision=bool(staff_file),editor=bool(staff_file),model=vision.MODEL,
+        return jsonify(routes=values,expires=until,demo=demo,local_staff=local_staff,vision=bool(staff_file),editor=bool(staff_file),model=vision.MODEL,
                        loopback=u.hostname in ('localhost','127.0.0.1','::1'))
 
     def require_staff_photo():
@@ -135,10 +147,13 @@ def make_app(public_base,catalog=None,staff_file=None,clock=time.time,extractor=
         try:
             path=Path(staff_file)
             token=path.read_text().strip()
-            if path.stat().st_mode & 0o077 or len(token)<24 or not secrets.compare_digest(
+            if path.stat().st_mode & 0o077 or len(token)<24:
+                abort(403)
+            automatic=local_staff and request.headers.get('X-Mapper-Local')=='1'
+            if not automatic and not secrets.compare_digest(
                     request.headers.get('Authorization','').encode(),('Bearer '+token).encode()):
                 abort(403)
-        except OSError:
+        except (OSError,UnicodeError):
             abort(403)
         if 'picture' not in request.files:
             abort(400)
@@ -247,9 +262,13 @@ if __name__=='__main__':
     parser.add_argument('--origin',help='Phone-visible HTTPS origin')
     parser.add_argument('--catalog',help='Reviewed public routes JSON. Omit for sample mode.')
     parser.add_argument('--staff-file',help='Owner-only file with a separate staff access token enabling Gemini')
+    parser.add_argument('--local-staff',action='store_true',
+                        help='Allow same-origin conversion on this trusted loopback workstation without typing a code')
     parser.add_argument('--editor-lan',nargs='?',const='auto',metavar='IP',
                         help='Editor-only HTTP trial on a private IPv4 interface. No visitor routes.')
     args=parser.parse_args()
+    if args.local_staff and (args.editor_lan or args.origin or not args.staff_file):
+        parser.error('--local-staff requires --staff-file and the local preview without --origin or --editor-lan.')
     if args.editor_lan:
         if args.catalog or args.origin:
             parser.error('Editor LAN mode cannot serve the visitor service.')
@@ -273,4 +292,4 @@ if __name__=='__main__':
         sys.exit(0)
     base=args.origin or f'http://127.0.0.1:{args.port}'
     print('Mapper at',base,'(example routes)' if not args.catalog else '(reviewed routes)',flush=True)
-    serve(make_app(base,args.catalog,args.staff_file),host='127.0.0.1',port=args.port,threads=6,max_request_body_size=9437184)
+    serve(make_app(base,args.catalog,args.staff_file,local_staff=args.local_staff),host='127.0.0.1',port=args.port,threads=6,max_request_body_size=9437184)

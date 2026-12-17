@@ -335,7 +335,7 @@ function floorStudio(){
   el('pSend').onclick=async()=>{
     const result=msg=>el('pResult').textContent=msg;
     if(!service?.vision || !picture || !leaveOK())return;
-    if(!el('pAccess').value)return result('Enter the Mapper staff access code.');
+    if(!service.local_staff&&!el('pAccess').value.trim())return result('Enter the Mapper staff access code.');
     const [x,y,X,Y]=crop, metres=ref?number('pCell'):null;
     if(ref&&(!valid(metres,.05,2)||number('pMetres')<=0))return result('Enter the measured length and cell size.');
     const px=ref?Math.hypot(ref[0][0]-ref[1][0],ref[0][1]-ref[1][1])/number('pMetres')*metres:(X-x)/number('pCols');
@@ -355,11 +355,11 @@ function floorStudio(){
       data.append('picture',await new Promise(resolve=>capture.toBlob(resolve,'image/png')),'crop.png');
       data.append('cols',cols);data.append('rows',rows);
       if(metres)data.append('metres',metres);
-      const response=await fetch('/mapper-api/extract',{method:'POST',headers:{Authorization:'Bearer '+auth},
+      const response=await fetch('/mapper-api/extract',{method:'POST',headers:staffHeaders(auth),
         body:data,signal:AbortSignal.timeout(130000)});
       if(!response.ok){
         const body=await response.json().catch(()=>({}));
-        return result(body.error||(response.status===403?'Check the Mapper staff code.':'Extraction unavailable. Use Convert locally.'));
+        return result(body.error||(response.status===403?(service.local_staff?'Local access failed. Check the host staff file.':'Check the Mapper staff code.'):'Extraction unavailable. Use Convert locally.'));
       }
       const next=checkFloor(await response.json());
       if(ticket!==loading || before!==JSON.stringify(d) || !visible() || modeName!=='Setup')

@@ -109,6 +109,37 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(seen[0][2],'gemini-3.8-flash')
         self.assertEqual(send(model='gemini-3.6-flash').status_code,422)
 
+    def test_local_staff(self):
+        from evacuation.test_converter import MOCK
+        base='http://127.0.0.1:8791'
+        def make(**kwargs):
+            return make_app(base,staff_file=self.secret,extractor=lambda png:FAKE,
+                            observe=lambda *args,**kw:MOCK,**kwargs).test_client()
+        client=make(local_staff=True)
+        def send(origin=base,host=base,remote='127.0.0.1',api='plan',target=client):
+            return target.post('/mapper-api/'+api,base_url=host,
+                headers={'X-Mapper-Local':'1',**({'Origin':origin} if origin else {})},
+                environ_overrides={'REMOTE_ADDR':remote},
+                data={'cols':'40','rows':'24','picture':(io.BytesIO(sample()),'photo.png')})
+        for addr in [base,'http://localhost:8791']:
+            config=client.get('/mapper-api/routes',base_url=addr)
+            self.assertTrue(config.json['local_staff'])
+            self.assertNotIn(b'fixture.',config.data)
+            for api in ('plan','extract'):
+                result=send(addr,addr,api=api)
+                self.assertEqual(result.status_code,200)
+                self.assertNotIn(b'fixture.',result.data)
+        self.assertEqual(send(origin=None).status_code,403)
+        self.assertEqual(send(origin='http://localhost:8791').status_code,403)
+        self.assertEqual(send(host='http://other.example',origin='http://other.example').status_code,403)
+        self.assertEqual(send(remote='192.168.10.2').status_code,403)
+        self.assertEqual(send(target=make()).status_code,403)
+        self.assertEqual(send(target=make(editor_lan=True)).status_code,403)
+        with self.assertRaises(ValueError):
+            make(local_staff=True,editor_lan=True)
+        self.secret.chmod(0o644)
+        self.assertEqual(send().status_code,403)
+
     def test_extract(self):
         def send(key,w=40):
             return self.client.post('/mapper-api/extract',headers={'Authorization':'Bearer '+key},

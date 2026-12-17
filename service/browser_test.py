@@ -24,6 +24,9 @@ with tempfile.TemporaryDirectory() as temp:
         try:
             subprocess.run(['node',str(Path(__file__).with_name('test_phone.cjs'))],check=True,
                            env={**os.environ,'MAPPER_TEST_BASE':base,'MAPPER_TEST_PICTURE':str(pic)},timeout=40)
+            server.app=make_app(base,staff_file=code,local_staff=True,extractor=lambda png:FAKE,observe=lambda *args,**kwargs:MOCK)
+            subprocess.run(['node',str(Path(__file__).with_name('test_local.cjs'))],check=True,
+                           env={**os.environ,'MAPPER_TEST_BASE':base,'MAPPER_TEST_PICTURE':str(pic)},timeout=40)
             server.app=make_app(base,staff_file=code,editor_lan=True,observe=lambda *args,**kwargs:MOCK)
             subprocess.run(['node',str(Path(__file__).with_name('test_capture.cjs'))],check=True,
                            env={**os.environ,'MAPPER_TEST_BASE':base,'MAPPER_TEST_PICTURE':str(pic)},timeout=40)
