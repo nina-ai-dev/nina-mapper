@@ -175,11 +175,11 @@ const LevelEditor = (()=>{
   }
   class History{
     constructor(m){this.map=validate(m);this.past=[];this.future=[]}
-    change(fn){
+    change(fn,level=null){
       const next=structuredClone(this.map);
       const result=fn(next);
       validate(next);
-      this.past.push(this.map);
+      this.past.push({map:this.map,level});
       if(this.past.length>50)this.past.shift();
       this.map=next;
       this.future=[];
@@ -187,7 +187,10 @@ const LevelEditor = (()=>{
     }
     undo(redo=false){
       const [a,b]=redo?[this.future,this.past]:[this.past,this.future];
-      if(a.length){b.push(this.map);this.map=a.pop()}
+      if(a.length){
+        const {map,level}=a.pop();
+        b.push({map:this.map,level});this.map=map;
+      }
     }
   }
 
@@ -500,6 +503,38 @@ const LevelEditor = (()=>{
     if(d.metres&&d.metres!==1)f.scaleHint=d.metres;
     return validate(m);
   }
+  // Splice a single converted floor into a building, keeping its storey ID,
+  // user-visible floor number and neighbouring floors. Import IDs are local.
+  function replaceFloor(m,l,src){
+    validate(src);
+    assert(src.levels.length===1&&!src.links.length,'Choose one floor without vertical links.');
+    assert(!m.links.some(t=>t.a.level===l||t.b.level===l),'Remove the links to this floor before replacing its plan.');
+    const storey=m.levels[l].storey,number=m.editor.floors[l].number;
+    const removed=new Set(atLevel(m,l).map(t=>t.id));
+    for(const list of [m.spaces,m.zones,m.gates,m.marks,m.editor.passages,m.holds])
+      for(let i=list.length-1;i>=0;i--)if(removed.has(list[i].id||list[i].zone))list.splice(i,1);
+    for(const id of removed)delete m.editor.info[id];
+    m.levels[l]={...structuredClone(src.levels[0]),storey};
+    const notes=structuredClone(src.editor.floors[0]);
+    Object.assign(notes,{number,pending:false,images:[]});
+    m.editor.floors[l]=notes;
+    stamp(m,storey,{},notes.source==='plan'?plan:notes.source==='walk'?walk:staff);
+    const ids=new Map();
+    for(const [source,dest,prefix] of [[src.spaces,m.spaces,'space'],[src.gates,m.gates,'gate'],
+        [src.marks,m.marks,'mark'],[src.editor.passages,m.editor.passages,'passage']]){
+      for(const t of source){
+        const id=next(m,prefix);
+        ids.set(t.id,id);
+        dest.push({...structuredClone(t),id,level:l});
+        if(t.cells)m.zones.push({...structuredClone(zone(src,t.id)),id,part_of:storey});
+        m.editor.info[id]=structuredClone(meta(src,t.id));
+      }
+    }
+    for(const value of Object.values(notes.underWall||{})){
+      if(value.id)value.id=ids.get(value.id);
+    }
+    for(const h of src.holds)if(ids.has(h.zone))m.holds.push({...h,zone:ids.get(h.zone)});
+  }
   function fromWalk(d){
     assert(d.legs.length&&d.legs.length<=200,'Empty or overlong walk.');
     const points=[[0,0]];
@@ -540,7 +575,7 @@ const LevelEditor = (()=>{
     m.holds.push({unit:'Design',zone:m.spaces[1].id,from:0,until:0});
     return m;
   }
-  return {fresh,setSite,addLevel,space,drop,paint,toggleWall,join,split,gate,mark,passage,link,move,checks,scale,register,world,events,read,
+  return {fresh,setSite,replaceFloor,addLevel,space,drop,paint,toggleWall,join,split,gate,mark,passage,link,move,checks,scale,register,world,events,read,
     validate,fromFloor,fromWalk,sample,History,zone,item,atLevel,loc,meta,owners,stamp,write,free,cell,point,near,
     eq,minus,len,line,box,dirs,staff,plan,walk,trace,spaceTypes,markTypes};
 })();

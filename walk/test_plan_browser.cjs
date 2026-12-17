@@ -10,6 +10,7 @@ const plan=require('../example/evacuation/plan.json');
     p.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
     p.setDefaultTimeout(4000);
     await p.goto(pathToFileURL(__dirname+'/../web/mapper.html').href+'#plan');
+    await p.click('#edSingle');
     await p.click('#pDemo');
     assert.match(await p.innerText('#pReadout'),/19,4/);
     await p.click('#pSetup');
@@ -54,7 +55,7 @@ const plan=require('../example/evacuation/plan.json');
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await p.click('#visitor');
     assert(!(await p.innerText('body')).includes('End test'));
-    await p.click('#plan');
+    await p.click('#plan');await p.click('#edSingle');
     await p.setViewportSize({width:1160,height:1040});
     // Exercise local calibration with an invented drawing, including a quarter turn.
     {

@@ -69,7 +69,7 @@ const {pathToFileURL}=require('node:url');
     await p.selectOption('#edMethod','local');await p.click('#edOK');
     await p.waitForSelector('#edPin0');
     assert.match(await p.innerText('#edScale'),/Unscaled/);
-    await p.click('#plan');
+    await p.click('#plan');await p.click('#edSingle');
     await p.selectOption('#pTool','#');
     const tile=p.locator('#floorMap .wm-cell').nth(52);
     await tile.click();await p.waitForSelector('#floorMap .wm-cell:nth-child(53).wall');

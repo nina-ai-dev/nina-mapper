@@ -2,7 +2,7 @@
 
 [Open the card](../web/mapper.html) · [See the Nina kiosk preview](card-preview.png) · [Office ontology](../ONTOLOGY.md)
 
-For a floor picture or a ChatGPT reference, follow the [technician guide](TECHNICIAN.md). The **Floor plan** tab estimates relative turns and matches walks to the grid. The separate **Walk survey** tab below works without a plan.
+For a floor picture or a ChatGPT reference, follow the [technician guide](TECHNICIAN.md). Under **Floor plan**, choose **Single floor tools**. This view estimates relative turns and matches walks to the grid. The separate **Walk survey** tab below works without a plan.
 
 ## Two ways to try it
 

@@ -26,7 +26,8 @@ function mapEditor(E){
   let history=new E.History(E.sample()),level=0,selectedId=null,tool='select',action='',first=null,drag=null;
   let panX=0,panY=0,z=20,dirty=false,hover=null,focus=null,alignment=null,linkStart=null;
   let mode='box',both=false,opacity=.68,opened=false;
-  const images=new Map(),layers={Grid:true,Spaces:true,Walls:true,Doors:true,Passages:true,Marks:true,Labels:true,Photos:true};
+  let images=new Map();
+  const layers={Grid:true,Spaces:true,Walls:true,Doors:true,Passages:true,Marks:true,Labels:true,Photos:true};
   const m=()=>history.map,floor=()=>m().levels[level],data=()=>m().editor.floors[level];
   const size=()=>[floor().rows[0].length,floor().rows.length];
   const sc=([x,y])=>[panX+x*z,panY+y*z],center=([x,y])=>sc([x+.5,y+.5]);
@@ -54,8 +55,9 @@ function mapEditor(E){
   const current=()=>E.item(m(),selectedId);
   const palette=['#3d9d90','#8795d9','#d49848','#489ec2','#ac80bb','#60a66f'];
   function fit(){
-    const [w,h]=size(),W=canvas.clientWidth,H=canvas.clientHeight;
-    if(!W||!H)return;
+    const W=canvas.clientWidth,H=canvas.clientHeight;
+    if(!W||!H||level<0)return;
+    const [w,h]=size();
     z=Math.max(.2,Math.min((W-32)/w,(H-106)/h,70));
     panX=(W-z*w)/2;panY=(H-z*h)/2;draw();
   }
@@ -192,7 +194,7 @@ function mapEditor(E){
     catch(err){$('Progress').textContent=err.message;$('OK').disabled=false}
   };
   function edit(fn){
-    const id=history.change(fn);
+    const id=history.change(fn,inCatalog()?level:null);
     if(typeof id==='string')selectedId=id;
     dirty=true;focus=null;refresh();
   }
@@ -203,8 +205,13 @@ function mapEditor(E){
     canvas.style.cursor=name==='pan'?'grab':name==='select'?'default':'crosshair';
     setTip();refresh();
   }
+  function canUndo(stack){
+    return stack.length>0&&(!inCatalog()||stack.at(-1).level===level);
+  }
   function undo(redo=false){
+    if(!canUndo(redo?history.future:history.past))return;
     history.undo(redo);dirty=true;level=Math.min(level,m().levels.length-1);
+    if(inCatalog()&&data().pending){navigate(buildingIndex,level);return}
     choose('select',null);fit();setTip(redo?'Edit restored.':'Edit undone.');
   }
   function inspect(){
@@ -226,7 +233,7 @@ function mapEditor(E){
     if(isFloor&&data().scaleHint)html+=button('UseScale','Convert '+data().scaleHint+' m cells to 1 m');
     if(isFloor){
       const building=m().zones.find(z=>z.class==='building');
-      if(building)html+=input('SiteName','Building',building.name)+input('Site','Site',E.zone(m(),building.part_of)?.name);
+      if(building&&!inCatalog())html+=input('SiteName','Building',building.name)+input('Site','Site',E.zone(m(),building.part_of)?.name);
       html+=input('Up','Top of map faces',data().up);
     }
     if(isFloor||isSpace)html+=input('Team','Team responsible',m().holds.filter(h=>h.zone===id&&!h.until).map(h=>h.unit).join(', '),'placeholder="Team name"');
@@ -260,7 +267,7 @@ function mapEditor(E){
             for(const p of target.cells)if(['.','#'].includes(E.cell(map,level,p)))E.write(map,level,p,z.class==='hallway'?'#':'.');
           }else{
             const building=map.zones.find(z=>z.class==='building');
-            if(building){
+            if(building&&!inCatalog()){
               building.name=$('SiteName').value.trim();
               E.setSite(map,$('Site').value.trim());
             }
@@ -308,10 +315,11 @@ function mapEditor(E){
     try{edit(map=>E.drop(map,id));choose('select',null)}catch(err){fail(err)}
   }
   function refresh(){
+    if(inCatalog())siteTrail();
     if(!E.atLevel(m(),level).some(t=>t.id===selectedId))selectedId=null;
     $('Level').replaceChildren(...m().levels.map((a,i)=>new Option(title(i),i)));
     $('Level').value=level;$('Building').textContent=m().zones.find(z=>z.class==='building')?.name||'Map editor';
-    $('Undo').disabled=!history.past.length;$('Redo').disabled=!history.future.length;
+    $('Undo').disabled=!canUndo(history.past);$('Redo').disabled=!canUndo(history.future);
     $('Scale').textContent=data().scaled?'1 cell = 1 m':data().scaleHint?data().scaleHint+' m per source cell':'Unscaled grid';
     const checks=E.checks(m(),level);
     $('Checks').replaceChildren();
@@ -344,6 +352,7 @@ function mapEditor(E){
     $('Under').textContent=data().images.length?'＋ Overlay photo':'＋ Add underlay';
   }
   function align(i,img){
+    studio.classList.remove('showInspector');$('Details').textContent='Inspector';
     choose('select',null);
     alignment={i,img,phase:'map',dst:[],src:[]};
     setTip('Pin 1 of 2 · choose a point on the current map. Esc cancels.');
@@ -465,8 +474,8 @@ function mapEditor(E){
           edit(map=>E.link(map,a.end,{level,at:p},a.kind,a.name,a.landing,a.seconds));
           choose('select');
         }else{
-          const levels=m().levels.flatMap((f,i)=>i===level?[]:[[i,title(i)]]);
-          if(!levels.length)throw Error('Use + beside the floor name to add another level first.');
+          const levels=m().levels.flatMap((f,i)=>i===level||m().editor.floors[i].pending?[]:[[i,title(i)]]);
+          if(!levels.length)throw Error('Define a second floor in this building first.');
           form('Connect two levels',opt('Kind','Connection',['stair','lift'],'stair')+
             input('NewName','Landing on '+esc(title(level)),'','required')+opt('Dest','Other level',levels,levels[0][0])+
             input('NewLanding','Name of other landing','','required')+input('Travel','Seconds each way',20,'type="number" min="0" required'),
@@ -515,7 +524,7 @@ function mapEditor(E){
   $('Fit').onclick=fit;$('In').onclick=()=>zoom(1.25);$('Out').onclick=()=>zoom(.8);
   $('Undo').onclick=()=>undo();$('Redo').onclick=()=>undo(true);
   function help(){
-    form('Map a floor',`<p>Photograph the whole plan straight on, in good light. Avoid glare. Use <b>Photo of the plan</b> or drop a picture here. Only Convert sends it to the host and Gemini.</p>
+    form('Map a floor',`<p>Photograph the whole plan straight on, in good light. Avoid glare. Use <b>${inCatalog()?'Scan':'Photo of the plan'}</b> or drop a picture here. Only Convert sends it to the host and Gemini.</p>
     <p>Click the pencil to edit. Dashed outlines need checking. Select an item and apply its details. Use Measure to calibrate. Download before leaving.</p>
     <p>For a second picture choose Overlay photo. Pick two points on this map, then the same points in order on the photo.</p>
     <div class="edPair">${tools.map(t=>'<div style="min-width:42%"><kbd>'+t[2]+'</kbd> '+t[1]+'</div>').join('')}</div>
@@ -523,7 +532,7 @@ function mapEditor(E){
   }
   $('Help').onclick=help;
   document.addEventListener('keydown',e=>{
-    if($('Canvas').closest('[hidden]')||dialog.open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+    if(studio.classList.contains('catalogOnly')||$('Canvas').closest('[hidden]')||dialog.open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
     const key=e.key.toLowerCase();
     if(key==='?')return help();
     if(key==='0')return fit();
@@ -536,6 +545,7 @@ function mapEditor(E){
   });
 
   function install(map,picture){
+    if(inCatalog())return installFloor(map,picture);
     history=new E.History(map);fromDraft=null;level=0;dirty=false;images.clear();
     choose('select',null);fit();
     if(picture){
@@ -556,15 +566,17 @@ function mapEditor(E){
   }
   function showPhoto(img){
     const enabled=service?.editor;
-    const methods=[...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],['layer','Underlay on this level']];
+    const pending=atFloor()&&data().pending;
+    const methods=[...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],...(pending?[]:[['layer','Underlay on this level']])];
     form('Photo of the plan','<img alt="Selected plan">'+opt('Method','Use this image',methods,methods[0][0])+
       (enabled?'<div id="edAuth">'+opt('Model','Model',['gemini-3.8-flash','gemini-3.6-flash'],'gemini-3.8-flash')+input('Code','Mapper staff code','','type="password" autocomplete="off"')+
        '<p>Convert sends this photo through the host to Google Gemini. Only send a plan you can share.</p></div>':
        '<p>Local mode · Open the host editor to use Gemini. Trace grid detects lines only.</p>')+
-       '<p>Conversion replaces the open map. Download first to keep edits.</p>','Convert',async()=>{
+       (inCatalog()?'<p>Plan for <b>'+esc(siteTitle())+'</b>. Other floors stay unchanged.</p>':'<p>Conversion replaces the open map. Download first to keep edits.</p>'),'Convert',async()=>{
       const method=$('Method').value;
       if(method==='layer'){toggle(false);underlay(img);return}
-      if(dirty&&!confirm('Replace the current map and its edits?'))return false;
+      const replace=inCatalog() ? !pending : dirty;
+      if(replace&&!confirm(inCatalog()?'Replace this floor plan and its edits?':'Replace the current map and its edits?'))return false;
       if(method==='local'){
         const pitch=Math.max(3,img.width/64,img.height/80);
         const grid=scanGrid(img.getContext('2d').getImageData(0,0,img.width,img.height),0,[0,0,img.width,img.height],pitch);
@@ -602,17 +614,36 @@ function mapEditor(E){
   }
   async function load(file,kind){
     if(!file)return;
+    const context=history,initialLevel=level,initialMode=inCatalog();
+    const stillHere=()=>context===history&&initialLevel===level&&initialMode===inCatalog()&&!treeOpen;
+    if(inCatalog()&&(!atFloor()||treeOpen)){
+      if(file.type.startsWith('image/'))return status('Choose a floor before adding a scan.');
+      try{if(file.size>64000000)throw Error('Choose a smaller file.');readSite(JSON.parse(await file.text()))}
+      catch(err){status(err.message)}
+      return;
+    }
     try{
-      if(kind==='layer'){underlay(await photo(file),replaceIndex);return}
-      if(kind==='camera'||file.type.startsWith('image/'))return showPhoto(await photo(file));
+      if(kind==='layer'||kind==='camera'||file.type.startsWith('image/')){
+        const img=await photo(file);
+        if(!stillHere())return;
+        if(kind==='layer'){
+          studio.classList.remove('showInspector');$('Details').textContent='Inspector';
+          underlay(img,replaceIndex);
+        }else showPhoto(img);
+        return;
+      }
       if(file.size>32000000)throw Error('Choose a map below 32 MB.');
       const json=JSON.parse(await file.text());
+      if(!stillHere())return;
+      if(inCatalog()&&json.format==='nina.site/1')return readSite(json);
       const map=json.format==='nina.floor/1'?E.fromFloor(checkFloor(json)):json.format==='nina.plan/1'?E.fromFloor(compileReference(json)):
         json.format==='nina.walk/1'?E.fromWalk(json):E.read(json);
-      if(!dirty||confirm('Replace your current map? Download first to keep edits.'))install(map);
-    }catch(error){fail(error)}
+      if(inCatalog()){
+        if(data().pending||confirm('Replace only this floor plan and its edits?'))installFloor(map);
+      }else if(!dirty||confirm('Replace your current map? Download first to keep edits.'))install(map);
+    }catch(error){if(inCatalog())status(error.message);else fail(error)}
   }
-  for(const [id,kind] of [['File','open'],['Camera','camera'],['Image','layer']]){
+  for(const [id,kind] of [['File','open'],['ScanFile','open'],['Camera','camera'],['Image','layer']]){
     $(id).onchange=e=>{const file=e.target.files[0];e.target.value='';load(file,kind)};
   }
   $('Photo').onclick=()=>$('Camera').click();$('Open').onclick=()=>$('File').click();
@@ -624,17 +655,19 @@ function mapEditor(E){
     a.href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
     a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   }
-  $('Save').onclick=()=>form('Download map',
+  $('Save').onclick=()=>form(inCatalog()?'Export building':'Download map',
     opt('Format','Format',[['level','Building map + editor notes'],['map','Building map only'],['events','Staff events · map_edit + map_told']],'level')+
+    (inCatalog()?'<p>Use Save site to keep every building. This export contains only the current building.</p>':'')+
     '<p>The default file reopens with all levels, notes and pins. Photos stay on this device. Reattach them after reopening.</p>'+
     '<p>The world reads cells and gates. Staff events assert the whole map outright. Check the plan before applying them.</p>'+
     (m().editor.floors.some(f=>!f.scaled)?'<p><b>Missing scale.</b> Use this as a draft only. Measure before using distances.</p>':''),'Download',()=>{
       const format=$('Format').value;
       download('nina-'+format,format==='events'?E.events(m()):format==='map'?E.world(m()):m());
-      if(format==='level')dirty=false;
+      if(format==='level'&&!inCatalog())dirty=false;
     });
   let plain=true,fromDraft=null;
   function toggle(close){
+    studio.classList.remove('showInspector');$('Details').textContent='Inspector';
     plain=close;studio.classList.toggle('edPlain',plain);
     $('Edit').setAttribute('aria-expanded',String(!plain));
     $('Edit').title=plain?'Edit map':'Close edit panel';$('Edit').setAttribute('aria-label',$('Edit').title);
@@ -643,6 +676,7 @@ function mapEditor(E){
   }
   $('Edit').onclick=()=>toggle(!plain);
   function open(draft,url){
+    leaveCatalog();
     const key=draft&&JSON.stringify(draft);
     if(key&&key!==fromDraft&&dirty&&!confirm('Load this floor instead? Download the edited map first to keep it.'))return;
     stop();resetHandoff();surveying=false;el('classic').hidden=true;el('floorStudio').hidden=true;
@@ -665,15 +699,220 @@ function mapEditor(E){
     }
     opened=true;
   }
-  for(const id of ['visitor','staff','plan'])el(id).addEventListener('click',()=>{
+  // Site navigation lives in this same card. The floor canvas is mounted only at a leaf.
+  const C=siteCatalog(E);
+  let site=null,buildingIndex=-1,treeOpen=false,standalone=null,siteDirty=false;
+  const siteImages=new Map();
+  const inCatalog=()=>!!standalone;
+  const atFloor=()=>inCatalog()&&buildingIndex>=0&&level>=0;
+  const onPlan=()=>atFloor()&&!data().pending;
+  const floorName=(map,i)=>{
+    const z=E.zone(map,map.levels[i].storey),n=map.editor.floors[i].number;
+    return z.name==='Floor '+n?z.name:'Floor '+n+' · '+z.name;
+  };
+  const displayFloors=map=>map.editor.floors.map(({number,pending},i)=>({number,pending,i})).sort((a,b)=>b.number-a.number);
+  const caption=(b,i)=>floorName(site.buildings[b].map,i);
+  const status=msg=>$('SiteStatus').textContent=msg;
+  const buildingName=b=>C.building(site.buildings[b].map).name;
+  const siteTitle=()=>[site.name,buildingIndex>=0&&buildingName(buildingIndex),atFloor()&&caption(buildingIndex,level)].filter(Boolean).join(' → ');
+  const row=(text,note,b,i=-1)=>`<button class="catRow" data-building="${b}" data-floor="${i}"><strong>${esc(text)}</strong><small>${esc(note)}</small><span>›</span></button>`;
+  function siteTrail(){
+    if(!inCatalog())return;
+    const crumbs=site?[site.name]:['Create map'];
+    if(buildingIndex>=0)crumbs.push(buildingName(buildingIndex));
+    if(atFloor())crumbs.push(caption(buildingIndex,level));
+    $('Trail').innerHTML=crumbs.map((title,i)=>`<button title="${esc(title)}" data-crumb="${i}" ${i===crumbs.length-1?'aria-current="page"':''}>${esc(title)}</button>`).join('<span>→</span>');
+    $('Trail').querySelectorAll('button').forEach(btn=>btn.onclick=()=>{
+      const index=Number(btn.dataset.crumb);
+      navigate(index?buildingIndex:-1,index===2?level:-1);
+    });
+  }
+  function siteTree(){
+    if(!site){$('Tree').replaceChildren();return}
+    $('Tree').innerHTML=`<h3>Site tree</h3><button data-building="-1" class="catRoot">${esc(site.name)}</button>`+
+      site.buildings.map(({map},b)=>`<details ${b===buildingIndex?'open':''}>
+        <summary>${esc(buildingName(b))}</summary>
+        <button data-building="${b}">All floors</button>
+        ${displayFloors(map).map(f=>`<button data-building="${b}" data-floor="${f.i}" ${b===buildingIndex&&level===f.i?'aria-current="page"':''}>${esc(caption(b,f.i))} <small>${f.pending?'○':'●'}</small></button>`).join('')}
+      </details>`).join('')+button('TreeAdd','＋ Add building','catLink');
+    $('TreeAdd').onclick=()=>addBuilding();
+  }
+  function bindRows(){
+    $('CatalogPage').querySelectorAll('[data-building]').forEach(btn=>{
+      btn.onclick=()=>navigate(Number(btn.dataset.building),Number(btn.dataset.floor??-1));
+    });
+  }
+  function addBuilding(){
+    const example='Use one number or a range. For example, -2:3 includes ground floor 0.';
+    form('Add building',input('NewBuilding','Building name','','required placeholder="Building A"')+
+      input('Range','Floors','0','required placeholder="-2:3"')+'<p>'+example+'</p><p id="edRangePreview"></p>','Add building',()=>{
+        const b=site.create($('NewBuilding').value,$('Range').value);
+        dirty=true;navigate(b);
+      });
+    showRange();
+  }
+  function showRange(){
+    const update=()=>{
+      try{const ns=C.numbers($('Range').value);$('RangePreview').textContent=ns.length===1?'Floor '+ns[0]:ns.length+' floors · '+ns.join(', ')}
+      catch(e){$('RangePreview').textContent=e.message}
+    };
+    $('Range').oninput=update;update();
+  }
+  function addNumbers(){
+    form('Add floors',input('Range','Floor number or range','','required placeholder="-2:3"')+'<p id="edRangePreview"></p>','Add floors',()=>{
+      // Appending catalog entries must not be undone by the floor brush.
+      const extended=structuredClone(m());
+      C.addFloors(extended,$('Range').value);
+      site.buildings[buildingIndex]=new E.History(extended);
+      dirty=true;navigate(buildingIndex);
+    });
+    showRange();
+  }
+  function workspace(show){
+    studio.classList.toggle('catalogOnly',!show);
+    $('CatalogPage').hidden=show;
+    $('TreeButton').setAttribute('aria-expanded',String(treeOpen));
+    $('TreeButton').disabled=!site;
+    $('SiteSave').hidden=!site;
+    $('Details').hidden=!show;
+    $('Photo').textContent='Scan';
+    $('Open').textContent='Import';
+    $('Save').textContent='Export';
+    $('Open').title='Import one floor';
+    $('Save').title='Export this building';
+    $('CatalogPage').classList.toggle('onlyTree',treeOpen);
+    $('Tree').hidden=!site;
+  }
+  function navigate(b=-1,i=-1){
+    treeOpen=false;buildingIndex=b;level=i;
+    if(b>=0)history=site.buildings[b];
+    studio.classList.remove('showInspector');
+    $('Details').textContent='Inspector';
+    status('');siteTrail();siteTree();
+    const main=$('CatalogMain');
+    main.replaceChildren();
+    workspace(onPlan());
+    if(onPlan()){toggle(true);return}
+    const heading=(type,title,subtitle)=>`<div class="catType">${esc(type)}</div><h2>${esc(title)}</h2><p>${esc(subtitle)}</p>`;
+    if(!site){
+      main.innerHTML=heading('Site → Building → Floor','Create a map','Start with a site. Add buildings and choose a floor for each scan.')+
+        '<form id="edStart">'+input('NewSite','Site name','','required placeholder="Riverside campus"')+
+        '<button class="primary">Create site →</button></form><div class="catLinks">'+button('SiteOpen','Open site file')+button('Single','Single floor tools')+'</div>';
+      $('Start').onsubmit=e=>{
+        e.preventDefault();
+        try{site=new C.Site($('NewSite').value);dirty=true;navigate()}
+        catch(err){status(err.message)}
+      };
+    }else if(b<0){
+      main.innerHTML=heading('Site',site.name,'Choose a building to see its floors.')+
+        button('BuildingAdd','＋ Add building','primary')+
+        site.buildings.map(({map},j)=>row(buildingName(j),map.levels.length+(map.levels.length===1?' floor':' floors'),j)).join('')+
+        '<div class="catLinks">'+button('NewMap','New map')+button('SiteOpen','Open site file')+button('Single','Single floor tools')+'</div>';
+      $('BuildingAdd').onclick=addBuilding;
+      $('NewMap').onclick=()=>{
+        if(dirty&&!confirm('Start a new site and discard unsaved changes?'))return;
+        site=null;siteImages.clear();dirty=false;navigate();
+      };
+    }else if(i<0){
+      const floors=displayFloors(m()),count=floors.filter(f=>!f.pending).length;
+      main.innerHTML=heading('Building',buildingName(b),count+' of '+floors.length+' floors mapped')+
+        button('Numbers','＋ Add floors','primary')+floors.map(f=>row(caption(b,f.i),f.pending?'Add plan':'View map',b,f.i)).join('');
+      $('Numbers').onclick=addNumbers;
+    }else{
+      main.innerHTML=heading('Floor plan',caption(b,i),'Photograph the whole evacuation plan straight on in good light. You can also upload a scan or a converted floor file.')+
+        button('Scan','Photograph evacuation plan','primary')+button('UploadScan','Upload scan or floor file')+
+        button('Empty','Draw a blank floor','catLink')+
+        (canUndo(history.future)?button('Restore','Redo floor edit','catLink'):'');
+      if($('Restore'))$('Restore').onclick=()=>{history.undo(true);dirty=true;navigate(b,i)};
+      $('Scan').onclick=()=>$('Camera').click();
+      $('UploadScan').onclick=()=>$('ScanFile').click();
+      $('Empty').onclick=()=>form('Blank floor',input('Width','Columns',34,'type="number" min="1" max="512" required')+
+        input('Height','Rows',21,'type="number" min="1" max="512" required')+'<p>One metre per cell.</p>','Draw floor',()=>{
+          const src=E.fresh();E.addLevel(src,'Floor',Number($('Width').value),Number($('Height').value));installFloor(src);
+        });
+    }
+    if($('Single'))$('Single').onclick=()=>{leaveCatalog();studio.hidden=true;document.body.classList.remove('editing');floorTools.open()};
+    if($('SiteOpen'))$('SiteOpen').onclick=()=>$('SiteFile').click();
+    bindRows();
+  }
+  function installFloor(src,img){
+    const l=level,b=buildingIndex;
+    history.change(map=>{
+      E.replaceFloor(map,l,src);
+      if(img){
+        const key='image-'+(++imageID),rows=map.levels[l].rows;
+        map.editor.floors[l].images.push({key,opacity,matrix:[rows[0].length/img.width,0,0,rows.length/img.height,0,0]});
+        images.set(key,img);
+      }
+    },l);
+    dirty=true;navigate(b,l);toggle(false);
+  }
+  function readSite(json){
+    const next=C.Site.read(json);
+    if(dirty&&!confirm('Open another site and discard unsaved changes?'))return;
+    site=next;siteImages.clear();dirty=false;navigate();
+  }
+  $('SiteFile').onchange=async e=>{
+    const f=e.target.files[0];e.target.value='';if(!f)return;
+    try{
+      if(f.size>64000000)throw Error('Choose a site file under 64 MB.');
+      readSite(JSON.parse(await f.text()));
+    }catch(err){status(err.message)}
+  };
+  $('SiteSave').onclick=()=>{download('nina-site',site.file());dirty=false;status('Site downloaded. Photos stay on this device.')};
+  $('TreeButton').onclick=()=>{
+    if(treeOpen){
+      treeOpen=false;
+      workspace(onPlan());
+      if(onPlan())fit();
+      return;
+    }
+    treeOpen=true;siteTree();bindRows();workspace(false);
+  };
+  function showInspector(show){
+    studio.classList.toggle('showInspector',show);
+    $('Details').textContent=show?'Map':'Inspector';
+    if(!show)fit();
+  }
+  $('Details').onclick=()=>showInspector(!studio.classList.contains('showInspector'));
+  $('Right').addEventListener('click',e=>{
+    if(studio.classList.contains('showInspector')&&['edJoin','edSplit','edOther','edApply'].includes(e.target.id)
+        &&!$('Tip').classList.contains('error'))showInspector(false);
+  });
+  $('Checks').addEventListener('click',()=>{if(studio.classList.contains('showInspector'))showInspector(false)},true);
+  function enterCatalog(){
+    floorTools.pause();stop();resetHandoff();surveying=false;
+    if(!standalone){
+      standalone={history,level,dirty,images};
+      dirty=siteDirty;images=siteImages;
+    }
+    el('classic').hidden=true;el('floorStudio').hidden=true;studio.hidden=false;
+    document.body.classList.add('editing');studio.classList.add('catalogMode');
+    $('Catalog').hidden=false;
+    for(const id of ['visitor','staff','plan','editor'])el(id).setAttribute('aria-pressed',String(id==='plan'));
+    navigate();
+  }
+  function leaveCatalog(){
+    if(!standalone)return;
+    siteDirty=dirty;
+    ({history,level,dirty,images}=standalone);standalone=null;treeOpen=false;
+    studio.classList.remove('catalogOnly','catalogMode','showInspector');
+    $('Catalog').hidden=true;$('Details').hidden=true;
+    $('Photo').textContent='Photo of the plan';$('Open').textContent='Upload / Open';$('Save').textContent='Download ↓';
+    $('Open').title='';$('Save').title='';
+  }
+  for(const id of ['visitor','staff'])el(id).addEventListener('click',()=>{
+    leaveCatalog();
     studio.hidden=true;document.body.classList.remove('editing');el('editor').setAttribute('aria-pressed','false');
   },true);
+  el('plan').onclick=enterCatalog;
   el('editor').onclick=()=>{floorTools.pause();open()};
   el('pPencil').onclick=()=>{floorTools.pause();const {d,url}=floorTools.current();open(d,url)};
   new ResizeObserver(()=>fit()).observe($('Stage'));
   el('pCapture').onclick=()=>{
     floorTools.pause();opened=true;open();$('Camera').click();
   };
-  if(location.hash==='#editor'||(!location.hash&&service?.editor_only))open();
+  if(!el('local-floor')&&(location.hash==='#plan'||(!location.hash&&service?.editor_only)))enterCatalog();
+  else if(location.hash==='#editor')open();
 }
 mapEditor(LevelEditor);

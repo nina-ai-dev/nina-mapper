@@ -1,0 +1,81 @@
+/* One card. On narrow displays the tree and inspector take turns with the map. */
+#studio.catalogOnly :is(#edActions,.edBody,.edFoot),
+#studio.catalogMode :is(#edBuilding,#edLevel,#edAdd),
+#studio.catalogMode.edPlain #edDetails{display:none}
+#studio.catalogOnly{max-width:860px;margin-inline:auto}
+#edCatalog{--muted:#547075;--rule:#dfebea;--wash:#eff8f5}
+.catTop,#edTrail,.catLinks,#edStart{display:flex;align-items:center;gap:8px}
+.catTop{padding:9px 13px;border-bottom:1px solid var(--rule)}
+#edTrail{flex:1;min-width:0;gap:4px;color:#779497}
+#studio #edTrail button{color:var(--accent);border:0;max-width:48%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;padding:6px}
+#studio #edTrail [aria-current]{color:var(--ink);background:var(--wash);font-weight:750}
+#studio #edTreeButton{width:36px;height:36px;padding:7px;display:grid;place-items:center}
+#edTreeButton svg{width:20px;height:20px}
+#studio #edTreeButton[aria-expanded=true]:hover,#studio #edTreeButton[aria-expanded=true]{background:var(--accent);color:white}
+#edSiteSave{flex:none}
+#edCatalogPage{display:grid;grid-template-columns:minmax(0,1fr) 230px;max-height:calc(100dvh - 175px);min-height:220px}
+#edCatalogPage:has(#edTree[hidden]),#edCatalogPage.onlyTree{grid-template-columns:1fr}
+#edCatalogPage.onlyTree #edCatalogMain{display:none}
+#edCatalogMain,#edTree{overflow:auto;overscroll-behavior:contain}
+#edCatalogMain{padding:clamp(20px,4vw,36px);overflow-wrap:anywhere}
+#edCatalogMain .catType,#edTree h3{text-transform:uppercase;letter-spacing:1.3px;font-size:11px;color:#00725e;font-weight:750;margin:0 0 8px}
+#edCatalogMain h2{font-size:clamp(21px,3vw,26px);margin:0;color:#153a41;letter-spacing:-.7px}
+#studio #edCatalogMain p{color:var(--muted);max-width:55ch;margin:7px 0 18px;font-size:14px}
+#edStart{align-items:flex-end;margin-bottom:20px;max-width:510px}
+#edStart label{flex:1}
+#studio #edStart input{margin:5px 0 0;width:100%;display:block}
+#studio #edStart button{flex:none}
+#studio #edCatalogMain>button:not(.catRow){margin:0 6px 12px 0}
+#studio #edCatalogMain button.catRow{width:100%;display:flex;align-items:center;gap:12px;padding:12px 3px;text-align:left;border:0;border-top:1px solid var(--rule);border-radius:0;color:var(--ink)}
+.catRow strong{flex:1;min-width:0}
+.catRow small,#edTree small{color:var(--muted);font-size:12px}
+.catRow span{color:var(--accent);font-size:20px;line-height:1}
+.catLinks{margin-top:14px;flex-wrap:wrap}
+#studio :is(.catLinks button,button.catLink){border:0;background:var(--wash);color:#006452}
+#edTree{background:#f6faf9;border-left:1px solid var(--rule);padding:19px 14px;overflow-wrap:anywhere}
+#studio #edTree button{display:block;width:100%;background:transparent;text-align:left;border:0;padding:7px;color:var(--ink);font-weight:550}
+#studio #edTree button:hover,#studio #edTree button[aria-current]{background:#d9f3ea;color:#006653}
+#edTree details{margin-left:7px;padding-left:9px;border-left:1px solid #cce0dc}
+#edTree summary{cursor:pointer;padding:7px 0;font-weight:650;font-size:13px}
+#studio #edTree details button{padding-left:17px}
+#studio #edTree small{float:right}
+#studio #edTree #edTreeAdd{margin-top:10px;color:var(--accent)}
+#edSiteStatus:not(:empty){padding:8px 14px;font-size:13px;background:#fff2df;color:#734721}
+#studio.catalogMode .edBody{height:calc(100dvh - 269px);min-height:360px}
+#studio.catalogMode.edPlain .edBody{height:calc(100dvh - 213px)}
+#studio.catalogMode #edDetails{display:none}
+@media(max-width:740px){
+  #edCatalogPage{display:block;max-height:calc(100dvh - 120px);overflow:auto}
+  #edCatalogPage:not(.onlyTree) #edTree{display:none}
+  #edCatalogMain{padding:17px}
+  .catTop{padding:6px;gap:5px}
+  #studio #edTrail button{font-size:12px;padding:6px 2px}
+  #studio #edSiteSave{padding:8px;font-size:12px}
+  #edStart{align-items:stretch;flex-direction:column}
+  #studio.catalogMode:not(.catalogOnly) #edActions{display:flex;flex-wrap:wrap;padding:6px;gap:4px}
+  #studio.catalogMode #edActions button{font-size:12px;padding:8px 6px}
+  #studio.catalogMode #edActions .edSpacer{display:none}
+  #studio.catalogMode #edActions #edDetails{display:block}
+  #studio.catalogMode.edPlain #edActions #edDetails{display:none}
+  #studio.catalogMode .edBody{grid-template-rows:minmax(0,1fr);height:calc(100dvh - 277px);min-height:290px}
+  #studio.catalogMode.edPlain .edBody{height:calc(100dvh - 198px)}
+  #studio.catalogMode #edRight{display:none}
+  #studio.catalogMode.showInspector #edRight{grid-row:1;display:block;overflow:auto}
+  #studio.catalogMode.showInspector :is(#edStage,#edTools){display:none}
+  #studio.catalogMode .edFoot{flex-wrap:nowrap;overflow:auto}
+  #studio.catalogMode #edChecks{flex-wrap:nowrap}
+  #studio.catalogMode .edFoot :is(button,span){white-space:nowrap}
+  #studio.catalogMode .edFoot strong{display:none}
+}
+@media(max-width:740px){
+  #studio.catalogMode:not(.catalogOnly) #edActions :is(#edPhoto,#edOpen,#edSave,#edDetails){flex:1;padding-inline:4px}
+  #studio.catalogMode:not(.catalogOnly) #edActions :is(#edUndo,#edRedo,#edHelp){width:29px;font-size:15px}
+  #studio.catalogMode:not(.catalogOnly) #edActions #edDetails{flex:1.55}
+  #studio.catalogMode .edBody{height:calc(100dvh - 211px)}
+  #studio.catalogMode.edPlain .edBody{height:calc(100dvh - 158px)}
+}
+
+@media(max-width:370px){
+  #studio.catalogMode:not(.catalogOnly) #edActions button{font-size:11px;padding-inline:2px}
+  #studio.catalogMode:not(.catalogOnly) #edActions #edHelp{display:none}
+}

@@ -472,7 +472,6 @@ function floorStudio(){
     el('subtitle').textContent='Convert a picture or paste a reference. Check walls, label places and match walks.';
     if(!d)sample();else render(true);
   }
-  el('plan').onclick=open;
   for(const id of ['visitor','staff'])el(id).addEventListener('click',()=>{
     halt();el('classic').hidden=false;el('floorStudio').hidden=true;el('pAccess').value='';el('plan').setAttribute('aria-pressed','false');
     map.view.fit();
@@ -484,8 +483,8 @@ function floorStudio(){
     if(e.source===parent&&e.origin===location.origin&&e.data==='mapper:pause')halt();
   });
   const initial=document.getElementById('local-floor');
-  if(initial || location.hash==='#plan')open();
+  if(initial || location.hash==='#survey-floor')open();
   if(initial)loadReference(initial.textContent);
-  return {pause(){halt();el('pAccess').value=''},current:()=>({d,url:overlay})};
+  return {open,pause(){halt();el('pAccess').value=''},current:()=>({d,url:overlay})};
 }
 const floorTools=floorStudio();

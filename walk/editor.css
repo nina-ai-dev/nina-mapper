@@ -4,7 +4,7 @@ body.editing{background:#f1f4f4;color:#19363c}
 .editing .brand i{background:#75e3c4;color:#12383a}
 .editing nav{background:#21444b}
 .editing nav button{color:#d7e5e6;font-size:13px;padding:8px 13px}
-.editing nav #editor{background:#f5fbfb;color:#123b40}
+.editing nav button[aria-pressed=true]{background:#f5fbfb;color:#123b40}
 .editing :is(#tag,#title,#subtitle,footer){display:none}
 #studio{--border:#dce4e5;--ink:#123b42;--accent:#007966;background:white;border:1px solid #d5dfe0;border-radius:13px;overflow:hidden;box-shadow:0 3px 8px #183a4610;font-size:14px}
 #studio :is(button,input,select){border-color:#d6e0e0;border-radius:7px;line-height:1.35;font-size:13px;padding:8px 10px;min-width:0}
@@ -92,8 +92,8 @@ body.editing{background:#f1f4f4;color:#19363c}
   #edBuilding{max-width:21vw;font-size:13px}
   #studio #edHelp{order:-1}
   #studio .edBar button#edHelp{margin-right:1px}
-  #studio>.edBar:first-child{justify-content:space-between}
-  #studio>.edBar:first-child :is(#edPhoto,#edOpen,#edSave){flex:auto;padding-inline:4px}
+  #studio>#edActions{justify-content:space-between}
+  #studio>#edActions :is(#edPhoto,#edOpen,#edSave){flex:auto;padding-inline:4px}
   #studio #edLevel{max-width:26vw}
   .edBody{grid-template-columns:48px minmax(0,1fr);grid-template-rows:clamp(340px,calc(100dvh - 229px),610px) auto;height:auto;min-height:0}
   #edTools{grid-column:1;grid-row:1;padding:4px}
@@ -123,8 +123,8 @@ body.editing{background:#f1f4f4;color:#19363c}
 @media(min-width:741px){#studio #edTip{max-width:calc(100% - 112px)}}
 @media(max-width:740px){.edPlain .edBody{height:calc(100dvh - 180px)}}
 @media(min-width:741px) and (max-width:920px){
-  #studio>.edBar:first-child{padding:9px 7px;gap:4px}
-  #studio>.edBar:first-child button{font-size:12px;padding-inline:6px}
+  #studio>#edActions{padding:9px 7px;gap:4px}
+  #studio>#edActions button{font-size:12px;padding-inline:6px}
   #studio #edLevel{max-width:112px}
   #edBuilding{max-width:80px}
 }

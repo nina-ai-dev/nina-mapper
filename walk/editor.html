@@ -1,5 +1,19 @@
 <div id="studio" hidden>
-  <div class="edBar">
+  <div id="edCatalog" hidden>
+    <div class="catTop">
+      <button id="edTreeButton" title="Site tree" aria-label="Site tree" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 6v13h5M5 12h5"/><rect x="2" y="2" width="6" height="4" rx="1"/><rect x="10" y="10" width="11" height="4" rx="1"/><rect x="10" y="17" width="11" height="4" rx="1"/></svg></button>
+      <div id="edTrail" aria-label="Breadcrumb"></div>
+      <button id="edSiteSave" class="primary">Save site ↓</button>
+    </div>
+    <div id="edCatalogPage">
+      <div id="edCatalogMain"></div>
+      <aside id="edTree" aria-label="Buildings and floors"></aside>
+    </div>
+    <div id="edSiteStatus" role="status"></div>
+    <input id="edSiteFile" type="file" accept=".json,application/json" hidden>
+    <input id="edScanFile" type="file" accept="image/*,.json,application/json" hidden>
+  </div>
+  <div class="edBar" id="edActions">
     <strong id="edBuilding">Office</strong>
     <select id="edLevel" aria-label="Current level"></select>
     <button id="edAdd" title="Add a level" aria-label="Add a level">＋</button>
@@ -9,6 +23,7 @@
     <button id="edPhoto" class="edAccent">Photo of the plan</button>
     <button id="edOpen">Upload / Open</button>
     <button id="edSave" class="primary">Download ↓</button>
+    <button id="edDetails" hidden>Inspector</button>
     <button id="edHelp" title="Help and shortcuts (?)" aria-label="Help">?</button>
     <input type="file" id="edCamera" accept="image/*" capture="environment" hidden>
     <input type="file" id="edFile" accept=".json,application/json,image/*" hidden>

@@ -51,7 +51,7 @@ const assert=require('node:assert/strict');
     assert(await phone.isHidden('#trip'));
     await kiosk.selectOption('#target',{index:0});
     assert(await link.isHidden());
-    await kiosk.click('#plan');
+    await kiosk.click('#plan');await kiosk.click('#edSingle');
     await kiosk.setInputFiles('#pPicture',process.env.MAPPER_TEST_PICTURE);
     await kiosk.click('#pGemini summary');
     await kiosk.fill('#pAccess','fixture.'.repeat(4));

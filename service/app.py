@@ -268,7 +268,7 @@ if __name__=='__main__':
             args.staff_file=code
         base=f'http://{host}:{args.port}'
         app=make_app(base,staff_file=args.staff_file,editor_lan=True)
-        print(f'Editor on trusted Wi-Fi only (HTTP)  {base}/#editor\nStaff code file  {args.staff_file}',flush=True)
+        print(f'Editor on trusted Wi-Fi only (HTTP)  {base}/#plan\nStaff code file  {args.staff_file}',flush=True)
         serve(app,host=host,port=args.port,threads=6,max_request_body_size=9437184)
         sys.exit(0)
     base=args.origin or f'http://127.0.0.1:{args.port}'

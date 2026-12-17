@@ -1,6 +1,16 @@
 # Survey a floor
 
-Open [Map a floor](../web/mapper.html#plan) to crop, rotate or calibrate a photograph, import a reference or match a walk. The **pencil** in the map corner opens the same grid in the editor. Close the panel with **×** for a plain view of the edited map. The original survey remains available under **Floor plan**. The editor works on a copy. Download before loading a different floor or leaving.
+## Site catalog
+
+Open [Floor plan](../web/mapper.html#plan). The site, building and selected floor share one card. On a phone the tree button switches between the hierarchy and the current view. The breadcrumb takes you back up a level.
+
+1. Name the site and select **Create site**. Choose **Add building**, name it and specify a floor number or an inclusive range. For example, `-2:3` creates −2, −1, 0, 1, 2 and 3. Floor 0 is ground. **Add floors** appends a different number or range to this building. Each building can have up to 64 floors.
+2. Select a floor to photograph an evacuation plan, upload a scan or an existing single-floor draft, or draw from scratch. Use the host conversion steps below. Imports replace only the chosen floor and preserve its number. Remove any vertical links on that floor before replacing the plan. Links stay within one building.
+3. Use the **pencil** for changes and **×** for the plain map. On phones **Inspector** replaces the drawing temporarily. Choose **Map** to return. The site and building catalog have no drawing tools.
+4. Choose **Save site** to download the whole project. Open it again with **Open site file**. Drafts are held in this tab until downloaded. Photos remain outside the file. **Export** on a mapped floor exports just the active building, including placeholders for pending floors. Verify all levels before using a building export.
+5. The `nina.site/1` file wraps independent building drafts under `buildings` with a site `name`. Each has a site, building and storey hierarchy. IDs are local to the building. A floor's `editor.floors[i].number` is separate from index `i` so adding floors preserves existing link endpoints. A pending floor has a blank one-cell placeholder until its first import. Connections between buildings are outside this version.
+
+Use **Single floor tools** from the site page to crop or rotate a picture, paste a reference, calibrate or match a walk. Save the draft and import it into the target floor. Generated previews still open directly on the embedded grid.
 
 The [standalone editor](../web/mapper.html#editor) opens with an invented office. It needs no build or network. Choose **Upload / Open** to load JSON, drag a picture onto the page, or choose **Photo of the plan**. Use **Trace grid locally** for offline line detection. Choose the pencil to inspect a file you opened. **?** shows shortcuts.
 
@@ -14,10 +24,10 @@ private/.venv/bin/python -m service.app --editor-lan
 
 Open the printed URL on a phone on the same trusted Wi-Fi. You can specify a private interface with `--editor-lan IP` and change the default port with `--port 8792`. This trial serves only the card, its configuration and staff plan conversion. HTTP exposes the picture and the staff code to anyone able to intercept the connection. Use public test material. For sensitive work use the offline file or an approved HTTPS deployment.
 
-1. Choose **Photo of the plan**. Photograph the whole plan straight on in good light. Avoid glare. The browser may offer the rear camera or a file picker. **Upload / Open** also takes existing pictures.
+1. Choose **Photograph evacuation plan** on the target floor, or **Scan** to replace a plan. Photograph the whole plan straight on in good light. Avoid glare. The browser may offer the rear camera or a file picker. **Upload scan or floor file** also takes existing pictures.
 2. Select **Convert on host**. Enter the separate staff code from the file printed by the server, usually `private/staff.code`. It is created on first LAN start. Keep the Gemini key on the server. Only use this option with plans approved for sharing with Google. The host uses Flash 3.8 by default and offers 3.6. Closing the dialog cancels the browser request. A model call already sent can still complete.
-3. Choose **Convert** and watch the elapsed time. The host checks the image, sends pixels to Gemini with the v2 prompt, validates observations and rasterizes them into a floor draft. A failed upload leaves the previous map intact. Successful conversion replaces the whole open map. To add a picture of the same floor, choose **Underlay on this level** instead.
-4. Review the dashed items. Use **Download → Building map + editor notes** and reopen the JSON with **Upload / Open**. Reattach underlays with **Reload**. Photos stay out of downloads. Maps still contain sensitive names and geometry. Keep them private.
+3. Choose **Convert** and watch the elapsed time. The host checks the image, sends pixels to Gemini with the v2 prompt, validates observations and rasterizes them into a floor draft. A failed upload leaves the previous map intact. In standalone mode successful conversion replaces the whole open map. In a site it affects only the selected floor. To add a picture of the same floor, choose **Underlay on this level** instead.
+4. Review the dashed items. Use **Save site** for the complete site. In standalone mode use **Download → Building map + editor notes** and reopen the JSON with **Upload / Open**. Reattach underlays with **Reload**. Photos stay out of downloads. Maps still contain sensitive names and geometry. Keep them private.
 
 ## Correct the map
 
@@ -54,6 +64,7 @@ Use **Layers** to compare grid, geometry, names and photos. **Overlay photo** as
 python3 walk/build.py
 node walk/test_level.cjs
 node walk/test_editor.cjs
+node walk/test_catalog.cjs
 bash walk/test_place.sh
 private/.venv/bin/python -m unittest service.test_service evacuation.test_converter
 private/.venv/bin/python -m service.browser_test
