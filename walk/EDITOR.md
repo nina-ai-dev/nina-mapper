@@ -14,6 +14,18 @@ Use **Single floor tools** from the site page to crop or rotate a picture, paste
 
 The [standalone editor](../web/mapper.html#editor) opens with an invented office. It needs no build or network. Choose **Upload / Open** to load JSON, drag a picture onto the page, or choose **Photo of the plan**. Use **Trace grid locally** for offline line detection. Choose the pencil to inspect a file you opened. **?** shows shortcuts.
 
+## Place buildings on a public map
+
+1. Open a site in [the hosted catalog](http://127.0.0.1:8791/#plan). Search for a public street address with the city, or enter decimal coordinates as `latitude, longitude`. Select the correct match. The blue dot marks the address. Drag to pan and use + or − to zoom. The home button returns to the address.
+2. **Add building** creates the record and prompts for a tap on the map. For a building already in the catalog, select its name and use **Place pin**. Use **Move** and tap the new location to correct it. Removing a pin preserves the building and floor plans.
+3. Tap a named marker or select a building and choose **Floors**. Select the floor to open its map or add a scan. The breadcrumb returns to the site. Save with **Save site**. Older projects can add a location at any time.
+
+The optional `geography` field in `nina.site/1` stores the address, anchor, view and markers in degrees. Each marker references the unique building name in this site. A marker indicates a building location. It gives no entrance, walking path or visitor permission.
+
+**Network use.** Find sends only the submitted address to [Photon](https://github.com/komoot/photon#demo-server) for occasional site setup. Coordinates bypass address search. Displaying the map, including reopening a saved site, loads visible tiles from [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/), which reveals the general area. The overlay labels and indoor drawings stay local. The site file excludes tile images. The offline HTML still supports the catalog and coordinate markers without street tiles. Use your own services for sustained or private deployments.
+
+Map and geocoding data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
+
 ## Phone trial
 
 Once the [service environment](../service/README.md) is installed, run this from the repository root.
@@ -65,6 +77,7 @@ python3 walk/build.py
 node walk/test_level.cjs
 node walk/test_editor.cjs
 node walk/test_catalog.cjs
+node walk/test_site_map.cjs
 bash walk/test_place.sh
 private/.venv/bin/python -m unittest service.test_service evacuation.test_converter
 private/.venv/bin/python -m service.browser_test

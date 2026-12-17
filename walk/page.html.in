@@ -85,6 +85,7 @@ footer{padding-top:18px;color:#566c69;font-size:13px}
 {{floor.css}}
 {{editor.css}}
 {{catalog.css}}
+{{site-map.css}}
 </style>
 <main>
 <header><div class="brand"><i>N</i>Nina Mapper</div><nav><button id="visitor" aria-pressed="true">Visitor route</button><button id="staff" aria-pressed="false">Walk survey</button><button id="plan" aria-pressed="false">Floor plan</button><button id="editor" aria-pressed="false">Map editor</button></nav></header>
@@ -143,6 +144,7 @@ const routes = service?.routes || {{fixture}};
 {{floor.js}}
 {{level.js}}
 {{catalog.js}}
+{{site-map.js}}
 {{editor.js}}
 
 </script>

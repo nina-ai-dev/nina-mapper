@@ -64,7 +64,7 @@ def build():
     license_text = (MH / "NOTICE").read_text() + "\n" + (MH / "LICENSE").read_text()
     source = source.replace("{{notice}}", license_text)
     source = source.replace("{{fixture}}", json.dumps({name:visitor(name) for name in ROUTES}).replace("<", r"\u003c"))
-    for name in ("steps.js", "motion.js", "connect.js", "survey.js", "navigation.js", "floor.html", "floor.css", "floor-core.js", "scan.js", "reference.js", "prompt.txt", "floor.js", "level.js", "catalog.js", "catalog.css", "editor.html", "editor.css", "editor.js"):
+    for name in ("steps.js", "motion.js", "connect.js", "survey.js", "navigation.js", "floor.html", "floor.css", "floor-core.js", "scan.js", "reference.js", "prompt.txt", "floor.js", "level.js", "catalog.js", "catalog.css", "site-map.css", "site-map.js", "editor.html", "editor.css", "editor.js"):
         source = source.replace("{{" + name + "}}", (HERE / name).read_text())
     (HERE.parent / "web/mapper.html").write_text(source)
 

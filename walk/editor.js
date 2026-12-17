@@ -703,6 +703,7 @@ function mapEditor(E){
   }
   // Site navigation lives in this same card. The floor canvas is mounted only at a leaf.
   const C=siteCatalog(E);
+  let unmountMap=null;
   let site=null,buildingIndex=-1,treeOpen=false,standalone=null,siteDirty=false;
   const siteImages=new Map();
   const inCatalog=()=>!!standalone;
@@ -746,10 +747,12 @@ function mapEditor(E){
   }
   function addBuilding(){
     const example='Use one number or a range. For example, -2:3 includes ground floor 0.';
+    const pin=!!site.geography&&buildingIndex<0;
     form('Add building',input('NewBuilding','Building name','','required placeholder="Building A"')+
-      input('Range','Floors','0','required placeholder="-2:3"')+'<p>'+example+'</p><p id="edRangePreview"></p>','Add building',()=>{
+      input('Range','Floors','0','required placeholder="-2:3"')+'<p>'+example+'</p><p id="edRangePreview"></p>',pin?'Place on map':'Add building',()=>{
         const b=site.create($('NewBuilding').value,$('Range').value);
-        dirty=true;navigate(b);
+        dirty=true;
+        if(pin)navigate(-1,-1,b);else navigate(b);
       });
     showRange();
   }
@@ -785,14 +788,15 @@ function mapEditor(E){
     $('CatalogPage').classList.toggle('onlyTree',treeOpen);
     $('Tree').hidden=!site;
   }
-  function navigate(b=-1,i=-1){
+  function navigate(b=-1,i=-1,pin=-1){
+    unmountMap?.();unmountMap=null;
     treeOpen=false;buildingIndex=b;level=i;
     if(b>=0)history=site.buildings[b];
     studio.classList.remove('showInspector');
     $('Details').textContent='Inspector';
     status('');siteTrail();siteTree();
     const main=$('CatalogMain');
-    main.replaceChildren();
+    main.replaceChildren();main.scrollTop=0;$('CatalogPage').scrollTop=0;
     workspace(onPlan());
     if(onPlan()){toggle(true);return}
     const heading=(type,title,subtitle)=>`<div class="catType">${esc(type)}</div><h2>${esc(title)}</h2><p>${esc(subtitle)}</p>`;
@@ -806,10 +810,11 @@ function mapEditor(E){
         catch(err){status(err.message)}
       };
     }else if(b<0){
-      main.innerHTML=heading('Site',site.name,'Choose a building to see its floors.')+
-        button('BuildingAdd','＋ Add building','primary')+
+      main.innerHTML='<div class="smTitle"><h2>'+esc(site.name)+'</h2>'+button('BuildingAdd','＋ Add building','primary')+'</div>'+
+        '<div id="siteMap"></div>'+
         site.buildings.map(({map},j)=>row(buildingName(j),map.levels.length+(map.levels.length===1?' floor':' floors'),j)).join('')+
         '<div class="catLinks">'+button('NewMap','New map')+button('SiteOpen','Open site file')+button('Single','Single floor tools')+'</div>';
+      unmountMap=SiteMap.mount(el('siteMap'),site,{name:buildingName,open:j=>navigate(j),selected:pin,changed:()=>{dirty=true;status('')}});
       $('BuildingAdd').onclick=addBuilding;
       $('NewMap').onclick=()=>{
         if(dirty&&!confirm('Start a new site and discard unsaved changes?'))return;
@@ -896,6 +901,7 @@ function mapEditor(E){
   }
   function leaveCatalog(){
     if(!standalone)return;
+    unmountMap?.();unmountMap=null;
     siteDirty=dirty;
     ({history,level,dirty,images}=standalone);standalone=null;treeOpen=false;
     studio.classList.remove('catalogOnly','catalogMode','showInspector');

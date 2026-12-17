@@ -1,0 +1,43 @@
+#edCatalogMain:has(#siteMap){padding:15px}
+#studio #edCatalogMain .smTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+#studio .smTitle h2{font-size:20px;min-width:0}
+.smTitle button{flex:none}
+#siteMap{margin-bottom:13px;min-width:0}
+.smLine{display:flex;align-items:center;gap:6px;margin:0}
+#studio .smLine :is(input,select){margin:0;flex:1;width:0;max-width:100%;font-size:14px}
+#studio #smControls:not([hidden]){margin-top:9px}
+#studio #smPlace[aria-pressed=true]{color:white;background:#096c5b}
+#smMessage,#smHint{color:#466465;font-size:12px;line-height:1.45}
+#smMessage:not(:empty),#smHint:not(:empty){margin-top:6px}
+#smResults:not(:empty){display:grid;max-height:160px;overflow:auto;border:1px solid #cfe0df;background:#fafdfd;border-radius:8px;margin-top:8px}
+#studio #smResults button{text-align:left;border:0;border-bottom:1px solid #e6eeee;border-radius:0;font-weight:550}
+#smFrame{position:relative;isolation:isolate;overflow:hidden;border:1px solid #bacdcc;border-radius:10px;height:clamp(225px,39dvh,410px);margin-top:10px;background-color:#e6eeed;background-image:linear-gradient(to right,#cfdddc 1px,transparent 1px),linear-gradient(to bottom,#cfdddc 1px,transparent 1px);background-size:32px 32px}
+#smSurface,#smTiles,#smPins{position:absolute;inset:0;overflow:hidden}
+#smSurface{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#smSurface:active{cursor:grabbing}
+#smSurface.placing{cursor:crosshair}
+#smSurface.placing #smPins button,#smTiles,#smPins{pointer-events:none}
+#smTiles img{position:absolute;top:0;left:0;display:block;width:256px;height:256px;max-width:none;max-height:none}
+#smPins>*{position:absolute}
+#studio #smPins .smMarker{pointer-events:auto;font-weight:700;font-size:12px;border:2px solid white;padding:6px 9px;border-radius:9px;white-space:nowrap;max-width:135px;color:white;background:#15394a;transform:translate(-50%,calc(-100% - 7px));box-shadow:0 2px 6px #102e3644;line-height:1.25}
+#studio #smPins .smMarker span{display:block;overflow:hidden;text-overflow:ellipsis}
+#studio #smPins .smMarker.active,#studio #smPins .smMarker:hover{background:#00775e;z-index:1}
+.smMarker:after{content:"";position:absolute;left:50%;bottom:-6px;background:inherit;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);border:solid white;border-width:0 2px 2px 0}
+.smAnchor{border-radius:50%;width:14px;height:14px;transform:translate(-50%,-50%);background:#187bce;border:2px solid white;box-shadow:0 0 0 6px #187bce30}
+.smZoom{position:absolute;right:9px;top:9px;display:grid;gap:3px;box-shadow:0 2px 6px #102e361a}
+#studio .smZoom button{width:34px;height:34px;padding:0;font-size:19px;color:#163f46}
+#siteMap .smCredit,#smWarning{position:absolute;background:#fffffff5;font-size:11px;padding:3px 6px;color:#114c62}
+#siteMap .smCredit{bottom:0;right:0}
+#smWarning{top:0;left:0;max-width:75%}
+@media(max-width:740px){
+  #edCatalogMain:has(#siteMap){padding:10px}
+  #studio .smLine button{padding-inline:7px;font-size:12px}
+  #studio .smLine input{font-size:16px}
+  #edCatalogMain:has(#siteMap) .catLinks button{padding:7px;font-size:12px}
+  #studio .smLine select{font-size:13px}
+  #smFrame{height:clamp(210px,37dvh,335px)}
+}
+
+#smSource{font-size:11px;color:#24565a}
+#studio #smPins .smMarker.below{transform:translate(-50%,7px)}
+.smMarker.below:after{top:-6px;bottom:auto;transform:translateX(-50%) rotate(225deg)}
