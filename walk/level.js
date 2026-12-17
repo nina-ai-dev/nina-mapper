@@ -43,7 +43,9 @@ const LevelEditor = (()=>{
     assert(point(m,l,p),'Keep the selection inside the grid.');
     const [x,y]=p,rows=m.levels[l].rows;
     rows[y]=rows[y].slice(0,x)+c+rows[y].slice(x+1);
-    m.editor.floors[l].sources[p]=evidence.source;
+    const floor=m.editor.floors[l];
+    floor.sources[p]=evidence.source;
+    if(floor.underWall)delete floor.underWall[p];
   }
   function addLevel(m,name,w,h,scaled=true,evidence=staff){
     assert(name.trim()&&[w,h].every(n=>Number.isInteger(n)&&n>=1&&n<=512),'Name the level and choose 1–512 cells per side.');
@@ -214,6 +216,31 @@ const LevelEditor = (()=>{
       const g=m.gates.find(g=>g.level===l&&eq(g.at,p));
       if(g)drop(m,g.id);
       write(m,l,p,kind);
+    }
+  }
+  // Pick once per stroke. Crossing another wall never changes brush direction.
+  function toggleWall(m,l,cells,clear=false){
+    const isWall=p=>['|','-'].includes(cell(m,l,p));
+    const removing=clear||isWall(cells[0]);
+    const floor=m.editor.floors[l],under=floor.underWall??={};
+    const owned=owners(m,l);
+    if(!removing){
+      const cover=cells.filter(p=>['.','#',' '].includes(cell(m,l,p)));
+      const previous=cover.map(p=>({id:owned.get(String(p)),kind:cell(m,l,p)}));
+      paint(m,l,cover,'|');
+      cover.forEach((p,i)=>{if(previous[i].id||previous[i].kind==='#')under[p]=previous[i]});
+      return;
+    }
+    for(const p of cells.filter(isWall)){
+      const prev=under[p],id=prev?.id;
+      const room=id&&m.spaces.find(s=>s.id===id&&s.level===l);
+      if(room&&!owned.has(String(p))){
+        room.cells.push(p);
+        stamp(m,id);
+      }
+      const owner=owned.get(String(p))||room?.id;
+      const hall=owner?zone(m,owner).class==='hallway':prev?.kind==='#';
+      write(m,l,p,hall?'#':'.');
     }
   }
   function space(m,l,cells,name,type='room',id=null,evidence=staff){
@@ -413,7 +440,7 @@ const LevelEditor = (()=>{
     }
     for(const g of m.gates.filter(t=>t.level===l))g.at=dest(g.at);
     floor.metres_per_cell=1;
-    delete f.scaleHint;
+    delete f.scaleHint;delete f.underWall;
     floor.rows=rows.map(r=>r.join(''));
     f.scaled=true;f.sources=sources;
     for(const img of f.images)img.matrix=img.matrix.map((v,i)=>v*(i%2?sy:sx));
@@ -513,7 +540,7 @@ const LevelEditor = (()=>{
     m.holds.push({unit:'Design',zone:m.spaces[1].id,from:0,until:0});
     return m;
   }
-  return {fresh,setSite,addLevel,space,drop,paint,join,split,gate,mark,passage,link,move,checks,scale,register,world,events,read,
+  return {fresh,setSite,addLevel,space,drop,paint,toggleWall,join,split,gate,mark,passage,link,move,checks,scale,register,world,events,read,
     validate,fromFloor,fromWalk,sample,History,zone,item,atLevel,loc,meta,owners,stamp,write,free,cell,point,near,
     eq,minus,len,line,box,dirs,staff,plan,walk,trace,spaceTypes,markTypes};
 })();

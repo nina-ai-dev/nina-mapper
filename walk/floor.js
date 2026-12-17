@@ -178,7 +178,10 @@ function floorStudio(){
       if(!Number.isInteger(count)||!valid(count,1,200)||!valid(scale,.1,12))return info('Check the step count and both points.');
       el('pScale').value=scale.toFixed(3);el('pScale').onchange();return;
     }
-    edit(()=>{const [x,y]=p,r=d.grid[y];d.grid[y]=r.slice(0,x)+tool+r.slice(x+1);});
+    const [x,y]=p,row=d.grid[y];
+    if(tool==='#'&&row[x]==='+')return info('Mark unknown first to replace a door.');
+    const tile=tool==='#'&&row[x]==='#'?'.':tool;
+    edit(()=>{d.grid[y]=row.slice(0,x)+tile+row.slice(x+1);});
   }
   view.showTask=()=>{};
   view.view.world.addEventListener('click',e=>{

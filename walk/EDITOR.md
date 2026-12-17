@@ -21,11 +21,13 @@ Open the printed URL on a phone on the same trusted Wi-Fi. You can specify a pri
 
 ## Correct the map
 
+Use the vertical icon bar on the left. Hover to see a name and shortcut, or tap to see the tool name and instructions above the map. On phones the inspector sits below the map.
+
 | Key | Action |
 | --- | --- |
 | V | Select or drag an item. Use the inspector and **Apply changes** to name it, adjust its class or set access. Use team names only. Choose **Level** for site, building, floor and orientation. |
 | H | Drag to pan. Alt-drag also pans. Scroll to zoom or use the buttons. **0** fits the floor. |
-| W | Paint walls. Shift clears to floor. The brush menu also offers clear on touch devices. |
+| W | Tap a cell to toggle its wall. Start a drag on a wall to clear walls, or on floor to add walls. Doors and landings are preserved. Shift forces clearing. |
 | S | Drag out a named space. The menu switches to a brush or extends a selected space. Select a space to **Join** with another or **Split** a rectangle off. Joining keeps the selected space's settings. |
 | D | Place a door on a boundary. Check whether it opens, its direction, audiences and step-free status. Plan doors start closed. |
 | P | Pick start and end. Choose one or both directions. Check the gate settings after moving or removing a stroke. |

@@ -221,12 +221,18 @@ body.editing{background:#f1f4f4;color:#19363c}
 #studio #edLevel{width:auto;max-width:180px;margin:0;font-weight:600;background:#f6f9fa}
 #studio :is(#edUndo,#edRedo,#edHelp,#edAdd,#edClose){font-size:18px;line-height:1;width:35px;height:35px;padding:0}
 #edTools,#edRight{overflow:auto;scrollbar-width:thin;padding:12px}
-#edTools{padding:10px}
-.edBody{display:grid;grid-template-columns:191px minmax(0,1fr) 253px;border-block:1px solid var(--border);height:calc(100dvh - 211px);min-height:545px}
-#studio #edTools button{border:1px solid transparent;display:flex;align-items:center;gap:10px;width:100%;margin-bottom:2px;background:transparent;text-align:left;font-weight:550;padding:9px 7px;color:#354e55}
+#edTools{padding:6px;min-height:0;scrollbar-width:none;background:#fbfcfc}
+#studio #edTools .edHeading{font-size:0;height:1px;background:#dce4e5;margin:5px 4px}
+#studio #edTools .edHeading:first-child{display:none}
+#edCoord:empty{display:none}
+#edTools :is(span,kbd){display:none}
+#edTools button[aria-pressed=true]{box-shadow:inset 3px 0 #007965}
+#edTip strong{color:#006e60}
+.edBody{display:grid;grid-template-columns:54px minmax(0,1fr) 253px;border-block:1px solid var(--border);height:calc(100dvh - 211px);min-height:545px}
+#studio #edTools button{border:1px solid transparent;display:flex;align-items:center;justify-content:center;width:100%;height:40px;margin-bottom:2px;background:transparent;padding:0;color:#354e55}
 #studio #edTools button[aria-pressed=true]{color:#056859;background:#dcf4ed;border-color:#bae6db;font-weight:700}
 #studio #edTools button:hover{background:#eff6f5}
-#edTools svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+#edTools svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 #studio kbd{font:11px ui-monospace,monospace;color:#55727a;padding:2px 4px;background:#f4f7f8;border:1px solid #dce5e6;border-radius:4px;margin-left:auto}
 #edStage{position:relative;min-width:0;min-height:0;background:#e8eeef;border-inline:1px solid var(--border);overflow:hidden}
 #edCanvas{width:100%;height:100%;touch-action:none;display:block;cursor:crosshair}
@@ -271,8 +277,7 @@ body.editing{background:#f1f4f4;color:#19363c}
 #studio .edEmpty{color:#557077;font-size:12px;line-height:1.5}
 @media(max-width:1050px){
   .edBody{grid-template-columns:56px minmax(0,1fr) 221px}
-  #edTools{padding-inline:7px} #edTools :is(span,kbd,.edHeading){display:none!important}
-  #studio #edTools button{justify-content:center}
+
 }
 @media(max-width:740px){
   .editing main{padding:0}
@@ -282,15 +287,25 @@ body.editing{background:#f1f4f4;color:#19363c}
   #studio{border-radius:0}
   #studio .edBar{gap:4px;padding:6px}
   #studio .edBar button{padding-inline:7px;font-size:12px}
-  #edBuilding{max-width:29vw;font-size:13px}
+  #edBuilding{max-width:21vw;font-size:13px}
+  #studio #edHelp{order:-1}
+  #studio .edBar button#edHelp{margin-right:1px}
+  #studio>.edBar:first-child{justify-content:space-between}
+  #studio>.edBar:first-child :is(#edPhoto,#edOpen,#edSave){flex:auto;padding-inline:4px}
   #studio #edLevel{max-width:26vw}
-  .edBody{grid-template-columns:1fr;grid-template-rows:auto minmax(315px,49dvh) auto;height:auto}
-  #edTools{display:flex;padding:5px;flex-wrap:wrap;justify-content:center}
-  #studio #edTools button{width:auto;padding:7px;flex-grow:1;margin:0}
+  .edBody{grid-template-columns:48px minmax(0,1fr);grid-template-rows:clamp(340px,calc(100dvh - 229px),610px) auto;height:auto;min-height:0}
+  #edTools{grid-column:1;grid-row:1;padding:4px}
+  #studio #edTools button{height:clamp(32px,calc((100dvh - 285px)/12),44px)}
+  #studio #edTools .edHeading{margin:4px}
+  #studio #edStage{grid-column:2;grid-row:1}
+  #studio.edPlain #edStage{grid-column:1}
+  #edRight{grid-column:1/-1;grid-row:2;border-top:1px solid var(--border)}
+  #studio #edTip{max-width:calc(100% - 65px);width:fit-content;left:8px;top:8px;transform:none;text-align:left}
+  #studio #edEdit{top:8px;right:8px}
+  #edCoord{max-width:calc(100% - 138px);overflow:hidden;white-space:nowrap}
   #edInspect,#edLayers{grid-template-columns:repeat(2,minmax(0,1fr))}
   #edInspect>:is(b,.edTrust,.edPair,.edEmpty){grid-column:span 2}
   #studio #edRight{padding:8px 12px}
-  #edStage{grid-row:2}
   #studio .edFoot{gap:6px}
   #studio .edHeading{margin:3px 0 6px}
   #edCoord{font-size:10px}
@@ -303,8 +318,14 @@ body.editing{background:#f1f4f4;color:#19363c}
 .edPlain :is(#edRight,#edTools,.edFoot){display:none!important}
 .edPlain .edBody{grid-template-columns:1fr;grid-template-rows:1fr;height:calc(100dvh - 163px);min-height:380px}
 .edPlain #edStage{grid-row:1}
-#studio #edTip{max-width:calc(100% - 112px)}
+@media(min-width:741px){#studio #edTip{max-width:calc(100% - 112px)}}
 @media(max-width:740px){.edPlain .edBody{height:calc(100dvh - 180px)}}
+@media(min-width:741px) and (max-width:920px){
+  #studio>.edBar:first-child{padding:9px 7px;gap:4px}
+  #studio>.edBar:first-child button{font-size:12px;padding-inline:6px}
+  #studio #edLevel{max-width:112px}
+  #edBuilding{max-width:80px}
+}
 
 </style>
 <main>
@@ -359,7 +380,7 @@ Use this exact shape. Replace every example value. Keep the keys.
     <label>Floor name<input id="pName" maxlength="70"></label>
     <div class="row"><label>Site<input id="pSite" maxlength="50"></label><label>Building<input id="pBuilding" maxlength="50"></label><label>Floor<input id="pFloor" maxlength="50"></label></div>
     <label>Map up points toward<input id="pUp" maxlength="100"></label>
-    <label>Tap map to<select id="pTool"><option value="start">Set starting point</option><option value="label">Place or edit label</option><option value="#">Draw wall</option><option value=".">Clear wall</option><option value="+">Mark door</option><option value="?">Mark unknown</option><option value="scale">Calibrate from two points</option></select></label>
+    <label>Tap map to<select id="pTool"><option value="start">Set starting point</option><option value="label">Place or edit label</option><option value="#">Add or remove wall</option><option value="+">Mark door</option><option value="?">Mark unknown</option><option value="scale">Calibrate from two points</option></select></label>
     <div id="pEdit" hidden><label>Place name<input id="pPlace" maxlength="50"></label><label>Landmark or cue<input id="pLandmark" maxlength="100"></label><button id="pApply">Update label</button></div>
     <div class="row"><label>Counted steps<input id="pCount" value="8" type="number" min="1" max="200"></label><label>Cells per step<input id="pScale" value="1" type="number" min=".1" max="12" step=".001"></label></div>
     <div class="row"><button id="pRevert">Undo edit</button><button id="pDemo" class="primary">Try sample walk</button></div>
@@ -1699,7 +1720,10 @@ function floorStudio(){
       if(!Number.isInteger(count)||!valid(count,1,200)||!valid(scale,.1,12))return info('Check the step count and both points.');
       el('pScale').value=scale.toFixed(3);el('pScale').onchange();return;
     }
-    edit(()=>{const [x,y]=p,r=d.grid[y];d.grid[y]=r.slice(0,x)+tool+r.slice(x+1);});
+    const [x,y]=p,row=d.grid[y];
+    if(tool==='#'&&row[x]==='+')return info('Mark unknown first to replace a door.');
+    const tile=tool==='#'&&row[x]==='#'?'.':tool;
+    edit(()=>{d.grid[y]=row.slice(0,x)+tile+row.slice(x+1);});
   }
   view.showTask=()=>{};
   view.view.world.addEventListener('click',e=>{
@@ -2053,7 +2077,9 @@ const LevelEditor = (()=>{
     assert(point(m,l,p),'Keep the selection inside the grid.');
     const [x,y]=p,rows=m.levels[l].rows;
     rows[y]=rows[y].slice(0,x)+c+rows[y].slice(x+1);
-    m.editor.floors[l].sources[p]=evidence.source;
+    const floor=m.editor.floors[l];
+    floor.sources[p]=evidence.source;
+    if(floor.underWall)delete floor.underWall[p];
   }
   function addLevel(m,name,w,h,scaled=true,evidence=staff){
     assert(name.trim()&&[w,h].every(n=>Number.isInteger(n)&&n>=1&&n<=512),'Name the level and choose 1–512 cells per side.');
@@ -2224,6 +2250,31 @@ const LevelEditor = (()=>{
       const g=m.gates.find(g=>g.level===l&&eq(g.at,p));
       if(g)drop(m,g.id);
       write(m,l,p,kind);
+    }
+  }
+  // Pick once per stroke. Crossing another wall never changes brush direction.
+  function toggleWall(m,l,cells,clear=false){
+    const isWall=p=>['|','-'].includes(cell(m,l,p));
+    const removing=clear||isWall(cells[0]);
+    const floor=m.editor.floors[l],under=floor.underWall??={};
+    const owned=owners(m,l);
+    if(!removing){
+      const cover=cells.filter(p=>['.','#',' '].includes(cell(m,l,p)));
+      const previous=cover.map(p=>({id:owned.get(String(p)),kind:cell(m,l,p)}));
+      paint(m,l,cover,'|');
+      cover.forEach((p,i)=>{if(previous[i].id||previous[i].kind==='#')under[p]=previous[i]});
+      return;
+    }
+    for(const p of cells.filter(isWall)){
+      const prev=under[p],id=prev?.id;
+      const room=id&&m.spaces.find(s=>s.id===id&&s.level===l);
+      if(room&&!owned.has(String(p))){
+        room.cells.push(p);
+        stamp(m,id);
+      }
+      const owner=owned.get(String(p))||room?.id;
+      const hall=owner?zone(m,owner).class==='hallway':prev?.kind==='#';
+      write(m,l,p,hall?'#':'.');
     }
   }
   function space(m,l,cells,name,type='room',id=null,evidence=staff){
@@ -2423,7 +2474,7 @@ const LevelEditor = (()=>{
     }
     for(const g of m.gates.filter(t=>t.level===l))g.at=dest(g.at);
     floor.metres_per_cell=1;
-    delete f.scaleHint;
+    delete f.scaleHint;delete f.underWall;
     floor.rows=rows.map(r=>r.join(''));
     f.scaled=true;f.sources=sources;
     for(const img of f.images)img.matrix=img.matrix.map((v,i)=>v*(i%2?sy:sx));
@@ -2523,7 +2574,7 @@ const LevelEditor = (()=>{
     m.holds.push({unit:'Design',zone:m.spaces[1].id,from:0,until:0});
     return m;
   }
-  return {fresh,setSite,addLevel,space,drop,paint,join,split,gate,mark,passage,link,move,checks,scale,register,world,events,read,
+  return {fresh,setSite,addLevel,space,drop,paint,toggleWall,join,split,gate,mark,passage,link,move,checks,scale,register,world,events,read,
     validate,fromFloor,fromWalk,sample,History,zone,item,atLevel,loc,meta,owners,stamp,write,free,cell,point,near,
     eq,minus,len,line,box,dirs,staff,plan,walk,trace,spaceTypes,markTypes};
 })();
@@ -2536,7 +2587,7 @@ function mapEditor(E){
     ['select','Select / move','V','M4 3l15 10-7 1-3 7z'],
     ['pan','Pan / zoom','H','M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3M9 19l3 3 3-3M19 9l3 3-3 3'],
     ['wall','Wall','W','M2 5h20v14H2zM2 12h20M8 5v7m8 0v7'],
-    ['space','Space','S','M3 3h18v13h-6v5H3zM7 7h10v5h-6v5H7z'],
+    ['space','Name space','S','M3 3h18v13h-6v5H3zM7 7h10v5h-6v5H7z'],
     ['gate','Door / gate','D','M3 21h18M6 21V3h12v18M14 12h1'],
     ['passage','Passage','P','M3 8h18l-4-4M21 16H3l4 4'],
     ['exit','Exit point','X','M11 3H4v18h7M9 12h12l-4-4m4 4-4 4'],
@@ -2548,7 +2599,7 @@ function mapEditor(E){
   ];
   const tips={
     select:'Select an item or drag to move it. Scroll to zoom.',pan:'Drag to pan. Scroll to zoom around the pointer.',
-    wall:'Paint walls. Hold Shift to clear to floor.',space:'Drag a rectangle to name a space.',
+    wall:'Tap to add or remove a wall. Drag from a wall to clear it.',space:'Drag a rectangle to name a space.',
     gate:'Choose a cell on a wall or space boundary.',passage:'Choose the start and end cells of a passage.',
     exit:'Place an exit point on the grid.',link:'Choose the first landing on this level.',
     mark:'Place a landmark, checkpoint or meeting point.',label:'Click the grid to add a text label.',
@@ -2556,7 +2607,7 @@ function mapEditor(E){
   };
   let history=new E.History(E.sample()),level=0,selectedId=null,tool='select',action='',first=null,drag=null;
   let panX=0,panY=0,z=20,dirty=false,hover=null,focus=null,alignment=null,linkStart=null;
-  let mode='box',both=false,wall='|',opacity=.68,opened=false;
+  let mode='box',both=false,opacity=.68,opened=false;
   const images=new Map(),layers={Grid:true,Spaces:true,Walls:true,Doors:true,Passages:true,Marks:true,Labels:true,Photos:true};
   const m=()=>history.map,floor=()=>m().levels[level],data=()=>m().editor.floors[level];
   const size=()=>[floor().rows[0].length,floor().rows.length];
@@ -2570,7 +2621,15 @@ function mapEditor(E){
     return `<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(s)}</option>`;
   }).join('')}</select></label>`;
   const button=(key,title,cls='')=>`<button type="button" class="${cls}" id="ed${key}">${title}</button>`;
-  const setTip=(text=tips[tool],error=false)=>{$('Tip').textContent=text;$('Tip').classList.toggle('error',error)};
+  const setTip=(text=tips[tool],error=false)=>{
+    const tip=$('Tip');
+    tip.textContent=text;tip.classList.toggle('error',error);
+    if(text===tips[tool]){
+      const name=document.createElement('strong');
+      name.textContent=tools.find(t=>t[0]===tool)[1]+' · ';
+      tip.prepend(name);
+    }
+  };
   const fail=e=>setTip(e.message||'Cannot open this file.',true);
   const label=t=>E.zone(m(),t.id)?.name||t.name||E.meta(m(),t.id).name||t.kind||t.id;
   const title=l=>E.zone(m(),m().levels[l].storey).name||m().levels[l].storey;
@@ -2740,7 +2799,6 @@ function mapEditor(E){
       html+=opt(key,name,values,value);
       queueMicrotask(()=>{if($(key))$(key).onchange=e=>fn(e.target.value)});
     };
-    if(tool==='wall')toolOption('Brush','Paint',[['|','Wall'],['.','Clear to floor']],wall,v=>wall=v);
     if(tool==='passage')toolOption('Flow','Draw new passage',[[0,'One way'],[1,'Two ways']],+both,v=>both=v==='1');
     if(tool==='space')toolOption('Paint','Space tool',[['box','New rectangle'],['brush','Paint new space'],...(isSpace?[['add','Extend selected space']]:[])],mode,v=>{mode=v;setTip('Drag over cells to paint the space.')});
     html+=`<b>${esc(label(t))}</b><div class="edTrust ${attr.trust<.7?'low':''}">${esc(attr.source||'map')} · ${Number(attr.trust??1).toFixed(2)} trust ${attr.trust<.7?' · check':''}</div>`;
@@ -2965,7 +3023,7 @@ function mapEditor(E){
         selectedId=d.hit?.id||null;
         if(moved&&selectedId)edit(map=>E.move(map,selectedId,level,E.minus(p,d.start)));
         refresh();
-      }else if(tool==='wall')edit(map=>E.paint(map,level,d.cells,d.shift?'.':wall));
+      }else if(tool==='wall')edit(map=>E.toggleWall(map,level,d.cells,d.shift));
       else if(tool==='erase'){
         if(!moved&&d.hit)remove(d.hit.id);
         else edit(map=>E.paint(map,level,d.cells,' '));

@@ -5,7 +5,7 @@ function mapEditor(E){
     ['select','Select / move','V','M4 3l15 10-7 1-3 7z'],
     ['pan','Pan / zoom','H','M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3M9 19l3 3 3-3M19 9l3 3-3 3'],
     ['wall','Wall','W','M2 5h20v14H2zM2 12h20M8 5v7m8 0v7'],
-    ['space','Space','S','M3 3h18v13h-6v5H3zM7 7h10v5h-6v5H7z'],
+    ['space','Name space','S','M3 3h18v13h-6v5H3zM7 7h10v5h-6v5H7z'],
     ['gate','Door / gate','D','M3 21h18M6 21V3h12v18M14 12h1'],
     ['passage','Passage','P','M3 8h18l-4-4M21 16H3l4 4'],
     ['exit','Exit point','X','M11 3H4v18h7M9 12h12l-4-4m4 4-4 4'],
@@ -17,7 +17,7 @@ function mapEditor(E){
   ];
   const tips={
     select:'Select an item or drag to move it. Scroll to zoom.',pan:'Drag to pan. Scroll to zoom around the pointer.',
-    wall:'Paint walls. Hold Shift to clear to floor.',space:'Drag a rectangle to name a space.',
+    wall:'Tap to add or remove a wall. Drag from a wall to clear it.',space:'Drag a rectangle to name a space.',
     gate:'Choose a cell on a wall or space boundary.',passage:'Choose the start and end cells of a passage.',
     exit:'Place an exit point on the grid.',link:'Choose the first landing on this level.',
     mark:'Place a landmark, checkpoint or meeting point.',label:'Click the grid to add a text label.',
@@ -25,7 +25,7 @@ function mapEditor(E){
   };
   let history=new E.History(E.sample()),level=0,selectedId=null,tool='select',action='',first=null,drag=null;
   let panX=0,panY=0,z=20,dirty=false,hover=null,focus=null,alignment=null,linkStart=null;
-  let mode='box',both=false,wall='|',opacity=.68,opened=false;
+  let mode='box',both=false,opacity=.68,opened=false;
   const images=new Map(),layers={Grid:true,Spaces:true,Walls:true,Doors:true,Passages:true,Marks:true,Labels:true,Photos:true};
   const m=()=>history.map,floor=()=>m().levels[level],data=()=>m().editor.floors[level];
   const size=()=>[floor().rows[0].length,floor().rows.length];
@@ -39,7 +39,15 @@ function mapEditor(E){
     return `<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(s)}</option>`;
   }).join('')}</select></label>`;
   const button=(key,title,cls='')=>`<button type="button" class="${cls}" id="ed${key}">${title}</button>`;
-  const setTip=(text=tips[tool],error=false)=>{$('Tip').textContent=text;$('Tip').classList.toggle('error',error)};
+  const setTip=(text=tips[tool],error=false)=>{
+    const tip=$('Tip');
+    tip.textContent=text;tip.classList.toggle('error',error);
+    if(text===tips[tool]){
+      const name=document.createElement('strong');
+      name.textContent=tools.find(t=>t[0]===tool)[1]+' · ';
+      tip.prepend(name);
+    }
+  };
   const fail=e=>setTip(e.message||'Cannot open this file.',true);
   const label=t=>E.zone(m(),t.id)?.name||t.name||E.meta(m(),t.id).name||t.kind||t.id;
   const title=l=>E.zone(m(),m().levels[l].storey).name||m().levels[l].storey;
@@ -209,7 +217,6 @@ function mapEditor(E){
       html+=opt(key,name,values,value);
       queueMicrotask(()=>{if($(key))$(key).onchange=e=>fn(e.target.value)});
     };
-    if(tool==='wall')toolOption('Brush','Paint',[['|','Wall'],['.','Clear to floor']],wall,v=>wall=v);
     if(tool==='passage')toolOption('Flow','Draw new passage',[[0,'One way'],[1,'Two ways']],+both,v=>both=v==='1');
     if(tool==='space')toolOption('Paint','Space tool',[['box','New rectangle'],['brush','Paint new space'],...(isSpace?[['add','Extend selected space']]:[])],mode,v=>{mode=v;setTip('Drag over cells to paint the space.')});
     html+=`<b>${esc(label(t))}</b><div class="edTrust ${attr.trust<.7?'low':''}">${esc(attr.source||'map')} · ${Number(attr.trust??1).toFixed(2)} trust ${attr.trust<.7?' · check':''}</div>`;
@@ -434,7 +441,7 @@ function mapEditor(E){
         selectedId=d.hit?.id||null;
         if(moved&&selectedId)edit(map=>E.move(map,selectedId,level,E.minus(p,d.start)));
         refresh();
-      }else if(tool==='wall')edit(map=>E.paint(map,level,d.cells,d.shift?'.':wall));
+      }else if(tool==='wall')edit(map=>E.toggleWall(map,level,d.cells,d.shift));
       else if(tool==='erase'){
         if(!moved&&d.hit)remove(d.hit.id);
         else edit(map=>E.paint(map,level,d.cells,' '));
