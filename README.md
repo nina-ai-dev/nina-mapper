@@ -9,7 +9,36 @@
 > **Visitor** “Cedar.”\
 > **Nina** “Follow the blue line to the clock. Follow signs to the East lift. Take the East lift to L1 at the green landing. Follow the Cedar signs to door 214.”
 
-If the visitor reports a broken lift, Nina can exclude it immediately for this walk. If that leaves no verified step-free route, she says so and offers help from reception. An inspector can then close that lift for everyone in a new revision. The door, landing and lift still exist.
+If the visitor reports a broken lift, Nina can exclude it immediately for this walk. If that leaves no verified step-free route, she says so and offers help from reception. An inspector can then close that lift for everyone in a new revision. The door, landing and lift still exist. (The design; the plugin 0.3 below has no closures yet: the office saves the map again without the lift.)
+
+## The plugin (0.3)
+
+Nina gives the way inside the office, in words the office checked, and the visitor can take it on their phone.
+
+1. **The map.** Staff draw each floor in the map editor. Her panel serves it at `/plugins/mapper/mapper.html`, a page
+   separate from her screens; her Settings card for the plugin opens it. Draw the rooms, corridors, doors (one-way
+   where they are), stairs and lifts with the grid tools ([Survey a floor](walk/EDITOR.md)).
+2. **The directions.** On the site page, **Nina…** writes the way from her place (where her screen stands) to every
+   named room and mark, with a step-free way besides where the shortest takes the stairs
+   ([walk/route.js](walk/route.js)). Each is a draft: rewrite any line a visitor would not follow. Rooms it cannot
+   reach are listed, so a missing door shows up.
+3. **Saved to Nina.** **Save to Nina** keeps the site file and the directions in her Google Drive's folder **Maps**
+   (made at the first save). **Open from Nina** takes them back on any device. Your words stay with a route until the
+   map under it changes; then the new draft is marked.
+4. **Asked the way.** Her tool `directions` finds the place (by its name, or another word such as a room number) and
+   she says the office's words. A place it does not know: she names the places it knows and asks.
+5. **On the phone.** Her screen draws the route and shows a QR code: her panel's guest session, for an hour. The
+   phone page ([web/phone.html](web/phone.html)) shows the steps and the route on each floor, and reaches nothing
+   else of hers: no pages, no voice.
+
+**Needs:** Nina with her Google sign-in (Drive's `drive.file`). For the QR code, her panel's guest sessions
+(`web: guests:` in her dialogue config, with `base:` the address phones on the visitors' network reach). Without
+them, she still gives the directions and her screen draws them.
+
+**Code:** the module ([mapper/](mapper/), TinyGo, [cmd/nina-mapper](cmd/nina-mapper/main.go)) only looks up and
+keeps what the editor published (`nina.routes/1`); the routes are computed in the editor. Checks: `go test ./...`
+(the module in Nina's own module host too), `node walk/test_route.cjs`, and the browser checks
+`walk/test_nina.cjs`, `walk/test_editor.cjs`, `walk/test_catalog.cjs` (Playwright).
 
 ## Share a route or extract a plan in the card
 
@@ -36,7 +65,7 @@ Open `private/evacuation/preview.html` to inspect the example without copying JS
 - [Semantic map trial](belief/README.md) uses Nina’s Go semantic-world library and Metis to select a staff follow-up and rank ambiguous public signs.
 - [Office example](example/office.yaml) and [Python walkthrough](example/example.py) exercise two sites, three buildings, duplicate room numbers, directed passages and an outage. [Metis trial](sim/world.llp) exercises publication decisions separately.
 
-The [plugin manifest](plugin.yaml) loads a web card only. It has been tested with the kiosk card frame in Chromium. It has not been installed on a live machine. The WASM tool provider, publication service and live office map are still proposed. The Python example assumes trusted input and simulates a reviewed closure in memory. The rule trial does not run inside the office image.
+The [plugin manifest](plugin.yaml) is the plugin above: its module, its tool, its card and the editor. The Python service, the evacuation-poster converter, the belief trial and the rule trial below are earlier prototypes; the plugin does not use them. The Python example assumes trusted input and simulates a reviewed closure in memory. The rule trial does not run inside the office image.
 
 ## Try it locally
 

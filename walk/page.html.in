@@ -146,6 +146,8 @@ const routes = service?.routes || {{fixture}};
 {{catalog.js}}
 {{site-map.js}}
 {{editor.js}}
+{{route.js}}
+{{nina.js}}
 
 </script>
 <!-- WorldMap and Viewport inlined for offline use. Adapted the centre control label.
