@@ -20,9 +20,8 @@ export function crop(route, margin = 4) {
   return { ...route, legs, floors };
 }
 
-// draw: one leg on a canvas, fitted to its width; step: how far along the walk to mark (Infinity: all of it).
-export function draw(canvas, route, n, step = Infinity) {
-  const leg = route.legs[n], f = route.floors[leg.floor];
+// grid: a floor's cells on a canvas fitted to its width; its cell size, for what is drawn over it.
+function grid(canvas, f) {
   const rows = f.rows, W = rows[0].length, H = rows.length;
   const width = canvas.clientWidth || 320, cell = Math.min(14, Math.max(2, Math.floor(width / W))); // a small floor not blown up
   canvas.style.width = Math.min(width, W * cell) + "px";
@@ -36,6 +35,16 @@ export function draw(canvas, route, n, step = Infinity) {
     if (c === "transparent") continue;
     g.fillStyle = c; g.fillRect(x * cell, y * cell, cell, cell);
   }
+  return { g, cell };
+}
+
+// floor: a floor alone (her page before anyone asks the way).
+export function floor(canvas, f) { grid(canvas, f); }
+
+// draw: one leg on a canvas, fitted to its width; step: how far along the walk to mark (Infinity: all of it).
+export function draw(canvas, route, n, step = Infinity) {
+  const leg = route.legs[n];
+  const { g, cell } = grid(canvas, route.floors[leg.floor]);
   const at = ([x, y]) => [x * cell + cell / 2, y * cell + cell / 2];
   const path = leg.path.slice(0, Math.min(leg.path.length, step + 1));
   g.lineWidth = Math.max(2, cell * 0.5); g.lineCap = g.lineJoin = "round"; g.strokeStyle = "#e5484d";

@@ -158,6 +158,9 @@ func TestNoMapYet(t *testing.T) {
 	if m := call(t, g, f, "/ui/map/state", "", "mapper_state"); !strings.Contains(m["error"].(string), "no directions yet") {
 		t.Fatalf("%v", m)
 	}
+	if m := call(t, g, f, "/ui/map/plan", "", "mapper_plan"); !strings.Contains(m["error"].(string), "no directions yet") {
+		t.Fatalf("her page's map: %v", m)
+	}
 	if m := call(t, g, f, "/ui/map/open", "", "mapper_site"); m["error"] != "no office map saved to Nina yet" {
 		t.Fatalf("%v", m)
 	}
@@ -191,6 +194,18 @@ func TestSavedThenSaid(t *testing.T) {
 	call(t, g, f, "/ui/map/save/routes", string(fixture(t)), "mapper_saved")
 	if len(d.files) != 3 || !strings.Contains(strings.Join(d.seen, ","), "PATCH /upload/files/") {
 		t.Fatalf("saved again: %d files, %q", len(d.files), d.seen)
+	}
+
+	// her page's map before anyone asks: the places, once each, and both floors their routes cross
+	pm := call(t, g, f, "/ui/map/plan", "", "mapper_plan")
+	pls, _ := pm["places"].([]any)
+	fl, _ := pm["floors"].(map[string]any)
+	names := map[string]int{}
+	for _, x := range pls {
+		names[x.(map[string]any)["name"].(string)]++
+	}
+	if pm["from"] != "Reception" || len(pls) != 8 || names["Studio"] != 1 || names["Boardroom"] != 1 || len(fl) != 2 || fl["b0l0"] == nil || fl["b0l1"] == nil {
+		t.Fatalf("her page's map: %d places %v, floors %d", len(pls), names, len(fl))
 	}
 
 	s, err := g.Tool("directions", []byte(`{"to": "the studio"}`))

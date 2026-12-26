@@ -16,7 +16,9 @@ If the visitor reports a broken lift, Nina can exclude it immediately for this w
 Nina gives the way inside the office, in words the office checked, and the visitor can take it on their phone.
 
 1. **The map.** Staff draw each floor in the map editor. Her panel serves it at `/plugins/mapper/mapper.html`, a page
-   separate from her screens; her Settings card for the plugin opens it. Draw the rooms, corridors, doors (one-way
+   separate from her screens; her **Office map** page opens it ("Open the map editor", and "Edit the map" once one is
+   saved), and so does her Settings card for the plugin. Before anyone asks the way, that page shows the places she
+   knows and the floors. Draw the rooms, corridors, doors (one-way
    where they are), stairs and lifts with the grid tools ([Survey a floor](walk/EDITOR.md)).
 2. **The directions.** On the site page, **Nina…** writes the way from her place (where her screen stands) to every
    named room and mark, with a step-free way besides where the shortest takes the stairs

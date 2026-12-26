@@ -51,6 +51,9 @@ function panel() {
           if (c.path === '/ui/map/save/routes') { s.kept.routes = c.body; tell('mapper_saved', { what: 'routes', done: true, places: new Set(c.body.routes.map((r) => r.name)).size }); }
           if (c.path === '/ui/map/open') tell('mapper_site', s.kept.site ? { site: s.kept.site, routes: s.kept.routes } : { error: 'no office map saved to Nina yet' });
           if (c.path === '/ui/route' && s.route) tell('mapper_route', s.route);
+          if (c.path === '/ui/map/plan') tell('mapper_plan', s.kept.routes ? { site: s.kept.routes.site, from: s.kept.routes.from,
+            places: [...new Set(s.kept.routes.routes.map((r) => r.name))].map((name) => ({ name })), floors: s.kept.routes.floors }
+            : { error: 'the office map has no directions yet' });
         }, 20);
         return;
       }
@@ -125,6 +128,25 @@ function panel() {
     await p.goto('file://' + path.join(WEB, 'mapper.html') + '#plan');
     assert(await p.isHidden('#edSiteNina'));
 
+    // her card before anyone asks: no map yet, the editor's link and what to do; then the places and the floors
+    const c0 = await browser.newPage({ viewport: { width: 800, height: 1000 } });
+    c0.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
+    const kept = s.kept.routes; s.kept.routes = undefined;
+    await c0.goto(base + '/card.html');
+    await c0.waitForFunction(() => /No office map yet/.test(window.card?.shadowRoot?.querySelector('.plan .state')?.textContent || ''));
+    const empty = await c0.evaluate(() => { const r = card.shadowRoot; return { link: r.querySelector('.edit').textContent, href: r.querySelector('.edit').href, ask: r.querySelector('.none').hidden, canvases: r.querySelectorAll('canvas').length }; });
+    assert.deepEqual([empty.link, empty.href.endsWith('/plugins/mapper/mapper.html#plan'), empty.ask, empty.canvases], ['Open the map editor ↗', true, true, 0]);
+    await c0.screenshot({ path: path.join(tmp, 'card-nomap.png'), fullPage: true });
+    s.kept.routes = kept;
+    await c0.reload();
+    await c0.waitForFunction(() => window.card?.shadowRoot?.querySelectorAll('.plan-floors canvas').length === 2);
+    const planned = await c0.evaluate(() => { const r = card.shadowRoot; return { places: r.querySelector('.places').textContent, link: r.querySelector('.edit').textContent, ask: r.querySelector('.none').hidden }; });
+    assert(/^Ask her the way to: .*Boardroom.*\.$/.test(planned.places), planned.places);
+    assert.deepEqual([planned.link, planned.ask], ['Edit the map ↗', true]);
+    assert(await c0.evaluate(() => getComputedStyle(card.shadowRoot.querySelector('.qr')).display === 'none'), 'no empty QR box before a route');
+    await c0.screenshot({ path: path.join(tmp, 'card-plan.png'), fullPage: true });
+    await c0.close();
+
     // her card: the route Nina gave, drawn, with a QR code for the phone
     s.route = { site: 'Garden offices', from: 'Reception', to: 'Boardroom', floor: 'First floor', step_free: true,
       ...(({ say, legs }) => ({ say, legs }))(s.kept.routes.routes.find((r) => r.name === 'Boardroom' && r.step_free)), floors: s.kept.routes.floors };
@@ -132,8 +154,8 @@ function panel() {
     c.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
     await c.goto(base + '/card.html');
     await c.waitForFunction(() => window.card?.shadowRoot?.querySelector('.qr:not([hidden]) img'));
-    const shown = await c.evaluate(() => ({ to: card.shadowRoot.querySelector('.to').textContent, steps: card.shadowRoot.querySelectorAll('.steps li').length, floors: card.shadowRoot.querySelectorAll('canvas').length }));
-    assert.deepEqual(shown, { to: 'To Boardroom · First floor · step-free', steps: 7, floors: 2 });
+    const shown = await c.evaluate(() => ({ to: card.shadowRoot.querySelector('.to').textContent, steps: card.shadowRoot.querySelectorAll('.steps li').length, floors: card.shadowRoot.querySelectorAll('.route canvas').length, plan: card.shadowRoot.querySelector('.plan-floors').hidden }));
+    assert.deepEqual(shown, { to: 'To Boardroom · First floor · step-free', steps: 7, floors: 2, plan: true });
     const g = s.grants.at(-1);
     assert.equal(g.landing, '/plugins/mapper/phone.html');
     assert.deepEqual(g.paths, ['/plugins/mapper/phone', '/plugins/mapper/route-draw.js']);

@@ -295,6 +295,7 @@ func (g *G) show(r string, pl place) {
 //
 //	/ui/route            the last route again (her card, opened late)
 //	/ui/map/state        what is published: {site, from, places, saved} or {error}           → mapper_state
+//	/ui/map/plan         her page's map: {site, from, places: [{name, building, floor}], floors} or {error} → mapper_plan
 //	/ui/map/open         the site file and its directions, for the editor                    → mapper_site
 //	/ui/map/save/site    body: the editor's site file (nina.site/1)                           → mapper_saved
 //	/ui/map/save/routes  body: its directions (nina.routes/1); Nina says them from now on     → mapper_saved
@@ -311,6 +312,8 @@ func (g *G) UI(method, path string, body []byte) (int, []byte) {
 		return 200, []byte(`{"told":true}`)
 	case "/ui/map/state":
 		return g.answer("mapper_state", g.state())
+	case "/ui/map/plan":
+		return g.answer("mapper_plan", g.plan())
 	case "/ui/map/open":
 		return g.answer("mapper_site", g.open())
 	case "/ui/map/save/site":
@@ -340,6 +343,40 @@ func (g *G) state() []byte {
 	}
 	p := g.published()
 	return obj("site", p.s("site"), "from", p.s("from"), "saved", p.s("saved"), "places=", strconv.Itoa(len(g.places())))
+}
+
+// plan: what her page shows before anyone asks the way: the places Nina knows and the floors their routes cross.
+func (g *G) plan() []byte {
+	if err := g.load(); err != nil {
+		return fail(err)
+	}
+	p := g.published()
+	places := []byte{'['}
+	for k, pl := range g.places() {
+		if k > 0 {
+			places = append(places, ',')
+		}
+		places = append(places, obj("name", pl.name, "building", pl.building, "floor", pl.floor)...)
+	}
+	places = append(places, ']')
+	floors := []byte{'{'}
+	seen := map[string]bool{}
+	for k := 0; k < p.n("routes"); k++ {
+		r := i("routes", k)
+		for l := 0; l < p.n(r+".legs"); l++ {
+			f := p.s(i(r+".legs", l) + ".floor")
+			if f == "" || seen[f] || !p.has("floors."+f) {
+				continue
+			}
+			seen[f] = true
+			if len(floors) > 1 {
+				floors = append(floors, ',')
+			}
+			floors = append(append(q(floors, f), ':'), p.s("floors."+f)...)
+		}
+	}
+	floors = append(floors, '}')
+	return obj("site", p.s("site"), "from", p.s("from"), "places=", string(places), "floors=", string(floors))
 }
 
 func (g *G) open() []byte {

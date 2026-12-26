@@ -5,7 +5,7 @@
 // apart from her screens where the staff draw the floors and save the directions to Nina.
 await customElements.whenDefined("nina-whatsapp-card"); // nina-cards.js loaded: window.Nina is there
 const { Base, api, stream } = window.Nina;
-import { crop, draw, esc } from "./route-draw.js";
+import { crop, draw, floor, esc } from "./route-draw.js";
 const PLUGIN = "mapper";
 const EDITOR = new URL("./mapper.html#plan", import.meta.url).href;
 const PHONE = new URL("./phone.html", import.meta.url).pathname; // /plugins/mapper/phone.html, on her panel
@@ -23,6 +23,7 @@ export function grant(route) {
 class NinaMapperCard extends Base {
   get css() {
     return `
+      [hidden] { display: none !important; } /* .qr's flex would show it empty */
       .steps { margin: 6px 0 10px; padding-left: 1.4em; font-size: 1.15em; line-height: 1.45; }
       .floors { display: grid; gap: 10px; }
       .floors h4 { margin: 4px 0; font-weight: 500; opacity: .8; }
@@ -30,7 +31,9 @@ class NinaMapperCard extends Base {
       .qr { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
       .qr img { width: 160px; height: 160px; background: #fff; border-radius: 8px; padding: 6px; }
       .muted { opacity: .7; } .err { color: #f0a08a; }
-      .settings p { margin: 6px 0; } .settings a { font-size: 1.05em; }`;
+      .settings p { margin: 6px 0; } .settings a { font-size: 1.05em; }
+      .plan { margin-top: 12px; } .plan p { margin: 6px 0; } .plan .places { font-size: 1.05em; line-height: 1.45; }
+      .edit { display: inline-block; margin-top: 8px; font-size: 1.05em; } .first .edit { font-size: 1.2em; font-weight: 600; }`;
   }
   setConfig(c) {
     this.c = c || {};
@@ -41,7 +44,9 @@ class NinaMapperCard extends Base {
          <p class="muted">Draw the floors, check the directions, then Save to Nina there. The map is kept in her Google Drive (folder Maps).</p></div>`
       : `<div class="route"><p class="muted none">Ask Nina the way to a room.</p><h3 class="to"></h3><ol class="steps"></ol><div class="floors"></div>
          <div class="qr" hidden><img alt="QR code: the route on your phone"><div><b>On your phone</b><div class="muted">Scan it to take these directions with you, for an hour.</div></div></div>
-         <p class="msg muted"></p></div>`;
+         <p class="msg muted"></p></div>
+         <div class="plan"><p class="state muted">…</p><p class="places"></p><div class="floors plan-floors"></div>
+         <a class="edit" href="${EDITOR}" target="_blank" rel="noopener">Open the map editor ↗</a></div>`;
   }
   getCardSize() { return this.c?.settings ? 3 : 8; }
   connectedCallback() {
@@ -53,17 +58,42 @@ class NinaMapperCard extends Base {
       const { ev, plugin, event, t, ...data } = e;
       if (event === "mapper_route" && !this.c.settings) this.show(data);
       if (event === "mapper_state" && this.c.settings) this.state(data);
+      if (event === "mapper_plan" && !this.c.settings) this.plan(data);
     });
-    call(this.c.settings ? "/ui/map/state" : "/ui/route").catch(() => {});
+    if (this.c.settings) call("/ui/map/state").catch(() => {});
+    else { call("/ui/map/plan").catch(() => {}); call("/ui/route").catch(() => {}); }
   }
   state(s) {
     const p = this.root.querySelector(".state");
     p.classList.toggle("err", !!s.error);
     p.textContent = s.error ? s.error : `${s.site}: directions from ${s.from} to ${s.places} places (saved ${String(s.saved || "").slice(0, 16).replace("T", " ")}).`;
   }
+  // plan: her page before anyone asks: no map yet, how to make one; else the places she knows and the floors
+  plan(p) {
+    const q = (x) => this.root.querySelector(x), box = q(".plan");
+    box.classList.toggle("first", !!p.error);
+    q(".plan .state").classList.toggle("err", !!p.error);
+    q(".plan .state").textContent = p.error
+      ? "No office map yet. Draw the floors in the map editor, press Nina…, check the directions, then Save to Nina; the map is kept in her Google Drive (folder Maps). Then ask Nina the way to a room."
+      : `${p.site}: Nina gives the way from ${p.from}.`;
+    q(".places").innerHTML = p.error ? "" : "Ask her the way to: " + (p.places || []).map((x) => `<b>${esc(x.name)}</b>`).join(", ") + ".";
+    q(".edit").textContent = p.error ? "Open the map editor ↗" : "Edit the map ↗";
+    const fl = q(".plan-floors");
+    fl.replaceChildren();
+    for (const f of Object.values(p.floors || {})) {
+      if (!f?.rows?.length) continue;
+      const h = document.createElement("h4"), cv = document.createElement("canvas");
+      h.textContent = f.name || "";
+      fl.append(h, cv);
+      requestAnimationFrame(() => floor(cv, f));
+    }
+    fl.hidden = !!this.routed;
+    q(".none").hidden = true; // the plan's own words say it
+  }
   async show(route) {
     const q = (x) => this.root.querySelector(x);
     q(".none").hidden = true;
+    this.routed = true; q(".plan-floors").hidden = true; // the route's own floors drawn above
     q(".to").textContent = `To ${route.to}` + (route.floor ? ` · ${route.floor}` : "") + (route.step_free ? " · step-free" : "");
     q(".steps").innerHTML = (route.say || []).map((s) => `<li>${esc(s)}</li>`).join("");
     const box = q(".floors");
