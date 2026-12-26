@@ -31,7 +31,10 @@ class NinaMapperCard extends Base {
       .qr { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
       .qr img { width: 160px; height: 160px; background: #fff; border-radius: 8px; padding: 6px; }
       .muted { opacity: .7; } .err { color: #f0a08a; }
+      .muted.err, .umsg.err { opacity: 1; }
       .settings p { margin: 6px 0; } .settings a { font-size: 1.05em; }
+      .upload { display: grid; gap: 8px; margin: 10px 0; } .upload label { display: grid; gap: 4px; } .pick { display: grid; gap: 8px; }
+      .upload .ok { color: #9fe0a8; }
       .plan { margin-top: 12px; } .plan p { margin: 6px 0; } .plan .places { font-size: 1.05em; line-height: 1.45; }
       .edit { display: inline-block; margin-top: 8px; font-size: 1.05em; } .first .edit { font-size: 1.2em; font-weight: 600; }`;
   }
@@ -40,8 +43,13 @@ class NinaMapperCard extends Base {
     if (this.root) return;
     const el = this.frame(null, 0, "mdi:map-marker-path", "Office map", this.c.settings ? "directions Nina gives" : "the way, on your phone too");
     el.innerHTML = this.c.settings
-      ? `<div class="settings"><p class="state muted">…</p><p><a href="${EDITOR}" target="_blank" rel="noopener">Open the map editor ↗</a></p>
-         <p class="muted">Draw the floors, check the directions, then Save to Nina there. The map is kept in her Google Drive (folder Maps).</p></div>`
+      ? `<div class="settings"><p class="state muted">…</p>
+         <div class="upload"><label class="file">Upload a map <input type="file" accept=".json,application/json"></label>
+           <div class="pick" hidden><label>Building <select class="b"></select></label><label>She gives the way from <select class="from"></select></label></div>
+           <button class="save" hidden>Save to Nina</button><p class="umsg muted"></p></div>
+         <p class="muted">The map is the site file the map editor saves (Save site ↓). Its directions are written here, from the
+           place you choose, and kept with the map in her Google Drive (folder Maps).</p>
+         <p><a href="${EDITOR}" target="_blank" rel="noopener">Open the map editor ↗</a></p></div>`
       : `<div class="route"><p class="muted none">Ask Nina the way to a room.</p><h3 class="to"></h3><ol class="steps"></ol><div class="floors"></div>
          <div class="qr" hidden><img alt="QR code: the route on your phone"><div><b>On your phone</b><div class="muted">Scan it to take these directions with you, for an hour.</div></div></div>
          <p class="msg muted"></p></div>
@@ -59,9 +67,88 @@ class NinaMapperCard extends Base {
       if (event === "mapper_route" && !this.c.settings) this.show(data);
       if (event === "mapper_state" && this.c.settings) this.state(data);
       if (event === "mapper_plan" && !this.c.settings) this.plan(data);
+      const w = this.waiting?.[event];
+      if (w) { delete this.waiting[event]; w(data); }
     });
+    if (this.c.settings) this.uploads();
     if (this.c.settings) call("/ui/map/state").catch(() => {});
     else { call("/ui/map/plan").catch(() => {}); call("/ui/route").catch(() => {}); }
+  }
+  // ask: a card call whose answer comes on her stream (her panel answers the call itself with her state)
+  ask(path, body, kind, ms = 60000) {
+    this.waiting ??= {};
+    return new Promise((done) => {
+      const t = setTimeout(() => { delete this.waiting[kind]; done({ error: "no answer from the plugin" }); }, ms);
+      this.waiting[kind] = (d) => { clearTimeout(t); done(d); };
+      call(path, body).catch((e) => { clearTimeout(t); delete this.waiting[kind]; done({ error: String(e.message || e) }); });
+    });
+  }
+  // uploads: a map from the editor (its site file): the directions written here from the place chosen, then both
+  // saved to her Drive through the plugin; a directions file (nina.routes/1) saved as it is
+  uploads() {
+    const q = (x) => this.root.querySelector(x), say = (t, cls = "muted") => { q(".umsg").className = "umsg " + cls; q(".umsg").textContent = t; };
+    let site = null, routes = null, lib = null;
+    const fillFrom = () => {
+      const h = site.buildings[Number(q(".b").value)], ps = lib.D.places(h.map);
+      q(".from").innerHTML = ps.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+      const pick = ps.find((p) => /reception|front desk|lobby|entrance/i.test(p.name)) || ps[0];
+      if (pick) q(".from").value = pick.id;
+      q(".save").disabled = !ps.length;
+      if (!ps.length) say("This building has no named places: name its rooms in the map editor.", "err");
+    };
+    q(".b").onchange = fillFrom;
+    q("input[type=file]").onchange = async (e) => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      site = routes = null;
+      q(".pick").hidden = q(".save").hidden = true;
+      if (!f) return;
+      try {
+        if (f.size > 900 << 10) throw Error("This map is larger than Nina keeps (900 KB).");
+        let j;
+        try { j = JSON.parse(await f.text()); } catch { throw Error("This is not a JSON file."); }
+        if (j?.format === "nina.routes/1") {
+          routes = j;
+          say(`Directions of ${j.site || "the office"} from ${j.from || "?"}: ${(j.routes || []).length}. Save them to Nina as they are.`);
+        } else if (j?.format === "nina.site/1") {
+          lib ??= await import("./directions.js");
+          site = lib.C.Site.read(j);
+          const bs = site.buildings.map((h, i) => [i, lib.E.zone(h.map, "building")?.name || h.map.zones.find((z) => z.class === "building")?.name || "Building " + (i + 1)]);
+          if (!bs.length) throw Error("This site has no buildings.");
+          q(".b").innerHTML = bs.map(([i, n]) => `<option value="${i}">${esc(n)}</option>`).join("");
+          q(".b").closest("label").hidden = bs.length < 2;
+          q(".pick").hidden = false;
+          say(`${site.name}: choose where her screen stands, then Save to Nina.`);
+          fillFrom();
+        } else throw Error("Not a map Nina takes: in the map editor, Save site ↓ gives the file to upload here.");
+        q(".save").hidden = false;
+      } catch (err) { say(err.message, "err"); }
+    };
+    q(".save").onclick = async () => {
+      q(".save").disabled = true;
+      try {
+        let doc = routes;
+        if (site) {
+          const b = Number(q(".b").value), h = site.buildings[b];
+          const old = await this.ask("/ui/map/open", {}, "mapper_site", 20000); // the words the office edited, kept while their route is the same
+          const kept = {};
+          for (const r of old?.routes?.routes || []) kept[r.id] = r;
+          doc = lib.D.publish(site.name, h.map, b, q(".from").value, kept);
+          if (!doc.routes.length) throw Error("No directions: no named place can be reached from there. Check the doors in the map editor.");
+          say("Saving the map…");
+          const s = await this.ask("/ui/map/save/site", site.file(), "mapper_saved");
+          if (!s.done) throw Error(s.error || "the map was not saved");
+        }
+        say("Saving the directions…");
+        const r = await this.ask("/ui/map/save/routes", doc, "mapper_saved");
+        if (!r.done) throw Error(r.error || "the directions were not saved");
+        const lost = site ? lib.D.places(site.buildings[Number(q(".b").value)].map).filter((p) => p.id !== q(".from").value && !doc.routes.some((x) => x.name === p.name)).map((p) => p.name) : [];
+        say(`Saved: ${doc.routes.length} directions from ${doc.from}. Ask Nina the way to a room.` + (lost.length ? ` No way found to: ${lost.join(", ")}.` : ""), "ok");
+        q(".pick").hidden = q(".save").hidden = true;
+        call("/ui/map/state").catch(() => {});
+      } catch (err) { say(err.message, "err"); }
+      q(".save").disabled = false;
+    };
   }
   state(s) {
     const p = this.root.querySelector(".state");
@@ -74,7 +161,7 @@ class NinaMapperCard extends Base {
     box.classList.toggle("first", !!p.error);
     q(".plan .state").classList.toggle("err", !!p.error);
     q(".plan .state").textContent = p.error
-      ? "No office map yet. Draw the floors in the map editor, press Nina…, check the directions, then Save to Nina; the map is kept in her Google Drive (folder Maps). Then ask Nina the way to a room."
+      ? "No office map yet. Make it in the map editor (Save site ↓ gives its file), then upload that file in her Settings → Office map. Then ask Nina the way to a room."
       : `${p.site}: Nina gives the way from ${p.from}.`;
     q(".places").innerHTML = p.error ? "" : "Ask her the way to: " + (p.places || []).map((x) => `<b>${esc(x.name)}</b>`).join(", ") + ".";
     q(".edit").textContent = p.error ? "Open the map editor ↗" : "Edit the map ↗";

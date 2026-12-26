@@ -524,7 +524,7 @@ function mapEditor(E){
   $('Fit').onclick=fit;$('In').onclick=()=>zoom(1.25);$('Out').onclick=()=>zoom(.8);
   $('Undo').onclick=()=>undo();$('Redo').onclick=()=>undo(true);
   function help(){
-    form('Map a floor',`<p>Photograph the whole plan straight on, in good light. Avoid glare. Use <b>${inCatalog()?'Scan':'Photo of the plan'}</b> or drop a picture here. Only Convert sends it to the host and Gemini.</p>
+    form('Map a floor',`<p>Photograph the whole plan straight on, in good light. Avoid glare. Use <b>${inCatalog()?'Scan':'Photo of the plan'}</b> or drop a picture here. Nothing leaves this page by itself: Gemini sees the picture when you paste it there, the host when you Convert on host.</p>
     <p>Click the pencil to edit. Dashed outlines need checking. Select an item and apply its details. Use Measure to calibrate. Download before leaving.</p>
     <p>For a second picture choose Overlay photo. Pick two points on this map, then the same points in order on the photo.</p>
     <div class="edPair">${tools.map(t=>'<div style="min-width:42%"><kbd>'+t[2]+'</kbd> '+t[1]+'</div>').join('')}</div>
@@ -567,17 +567,31 @@ function mapEditor(E){
   function showPhoto(img){
     const enabled=service?.editor;
     const pending=atFloor()&&data().pending;
-    const methods=[...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],...(pending?[]:[['layer','Underlay on this level']])];
+    const methods=[['gemini','Gemini · your account'],...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],...(pending?[]:[['layer','Underlay on this level']])];
+    const gem=Gemini.gem.get();
+    const gemini='<div id="edGem"><p><b>Gemini, signed in.</b> '+(gem?'Your Gem holds the prompt: paste the picture there and send.':'Two pastes in Gemini: the picture, then the prompt; then send.')+'</p>'+
+      '<div class="edPair">'+button('GemGo',gem?'1. Copy picture · open your Gem':'1. Copy picture · open Gemini','primary')+(gem?'':button('GemPrompt','2. Copy prompt'))+'</div>'+
+      '<p class="edGemSay" aria-live="polite"></p>'+
+      '<label>'+(gem?'2':'3')+'. Gemini\'s answer (its JSON)<textarea id="edGemAnswer" rows="5" placeholder="Paste Gemini\'s reply here, then Convert"></textarea></label>'+
+      '<details><summary>One paste: use a Gem</summary><p>In Gemini, make a Gem once (Gems → New Gem), paste the prompt as its instructions, save it and copy its address here.</p>'+
+      '<div class="edPair">'+button('GemCopy','Copy prompt')+'</div>'+input('GemUrl','Gem address',gem,'placeholder="https://gemini.google.com/gem/…"')+'</details></div>';
     form('Photo of the plan','<img alt="Selected plan">'+opt('Method','Use this image',methods,methods[0][0])+
       (enabled?'<div id="edAuth">'+opt('Model','Model',['gemini-3.8-flash','gemini-3.6-flash'],'gemini-3.8-flash')+
        (service.local_staff?'':input('Code','Mapper staff code','','type="password" autocomplete="off"'))+
        '<p>Convert sends this photo through the host to Google Gemini. Only send a plan you can share.</p></div>':
-       '<p>Local mode · Open the host editor to use Gemini. Trace grid detects lines only.</p>')+
+       '<p>Trace grid detects lines only.</p>')+gemini+
        (inCatalog()?'<p>Plan for <b>'+esc(siteTitle())+'</b>. Other floors stay unchanged.</p>':'<p>Conversion replaces the open map. Download first to keep edits.</p>'),'Convert',async()=>{
       const method=$('Method').value;
       if(method==='layer'){toggle(false);underlay(img);return}
       const replace=inCatalog() ? !pending : dirty;
       if(replace&&!confirm(inCatalog()?'Replace this floor plan and its edits?':'Replace the current map and its edits?'))return false;
+      if(method==='gemini'){
+        const url=$('GemUrl').value.trim();
+        if(url&&!Gemini.gemOK(url))throw Error('A Gem address looks like https://gemini.google.com/gem/…');
+        Gemini.gem.set(url);
+        const d=Gemini.compileFloor({raw:Gemini.answer($('GemAnswer').value),width:img.width,height:img.height,model:'gemini (signed in)',version:'v2'});
+        install(E.fromFloor(checkFloor(d)),img);toggle(false);setTip('Converted from Gemini\'s answer · dashed items need checking.');return;
+      }
       if(method==='local'){
         const pitch=Math.max(3,img.width/64,img.height/80);
         const grid=scanGrid(img.getContext('2d').getImageData(0,0,img.width,img.height),0,[0,0,img.width,img.height],pitch);
@@ -609,10 +623,22 @@ function mapEditor(E){
       }
     });
     $('Fields').querySelector('img').src=img.toDataURL('image/jpeg',.78);
+    const say=t=>{const p=$('Fields').querySelector('.edGemSay');if(p)p.textContent=t};
+    const gemURL=()=>{const u=$('GemUrl').value.trim();return Gemini.gemOK(u)?u:Gemini.GEMINI};
+    $('GemGo').onclick=async()=>{
+      try{await Gemini.copyPicture(img);window.open(gemURL(),'_blank','noopener');
+        say(Gemini.gemOK($('GemUrl').value.trim())?'Picture copied. In your Gem press Ctrl+V (⌘V), send, then copy its answer here.':'Picture copied. In Gemini press Ctrl+V (⌘V), then come back for the prompt.')}
+      catch(err){say('The picture was not copied ('+err.message+'). Save it and attach it in Gemini with +.')}
+    };
+    const prompt=async()=>{try{await Gemini.copyPrompt();say('Prompt copied. In Gemini press Ctrl+V (⌘V) after the picture and send; then copy its answer here.')}catch(err){say('The prompt was not copied: '+err.message)}};
+    if($('GemPrompt'))$('GemPrompt').onclick=prompt;
+    $('GemCopy').onclick=prompt;
     $('Method').onchange=()=>{
+      $('Gem').hidden=$('Method').value!=='gemini';
       if($('Auth'))$('Auth').hidden=$('Method').value!=='host';
       $('OK').textContent=$('Method').value==='layer'?'Add underlay':'Convert';
     };
+    $('Method').onchange();
   }
   async function load(file,kind){
     if(!file)return;

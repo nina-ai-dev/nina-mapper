@@ -15,11 +15,21 @@ If the visitor reports a broken lift, Nina can exclude it immediately for this w
 
 Nina gives the way inside the office, in words the office checked, and the visitor can take it on their phone.
 
-1. **The map.** Staff draw each floor in the map editor. Her panel serves it at `/plugins/mapper/mapper.html`, a page
-   separate from her screens; her **Office map** page opens it ("Open the map editor", and "Edit the map" once one is
-   saved), and so does her Settings card for the plugin. Before anyone asks the way, that page shows the places she
-   knows and the floors. Draw the rooms, corridors, doors (one-way
-   where they are), stairs and lifts with the grid tools ([Survey a floor](walk/EDITOR.md)).
+1. **The map.** Staff draw each floor in the map editor: the page Nina serves at `/plugins/mapper/mapper.html`
+   (her **Office map** page links it), or the same file opened on any computer, offline. A photo of a printed plan is
+   traced by **Gemini, signed in**: on **Photo of the plan**, *1. Copy picture · open Gemini* puts the picture on the
+   clipboard and opens gemini.google.com in the person's own account; paste it there (Ctrl+V), then *2. Copy prompt*
+   and paste that (one paste of an image is all Gemini takes at a time); send, copy Gemini's JSON answer back into
+   the dialog and **Convert**. The prompt is the one the host sends Gemini Flash ([evacuation/v2.txt](evacuation/v2.txt));
+   the answer becomes the same floor draft the host makes ([walk/gemini.js](walk/gemini.js), the host's
+   `compile_floor` in the browser, checked against it). A Gem made once with the prompt as its instructions makes it
+   one paste: its address goes under *One paste: use a Gem*. Nothing leaves the page by itself. Check the dashed
+   items, draw the doors (one-way where they are), stairs and lifts ([Survey a floor](walk/EDITOR.md)), then
+   **Save site ↓**.
+   **Upload it to Nina:** her Settings → **Office map** → *Upload a map*: the site file; choose where her screen
+   stands; **Save to Nina**. The directions are written there from that place, and the map and its directions are
+   kept in her Google Drive (folder **Maps**). Words the office edited stay with a route until the map under it
+   changes. A directions file (`nina.routes/1`) is taken as it is.
 2. **The directions.** On the site page, **Nina…** writes the way from her place (where her screen stands) to every
    named room and mark, with a step-free way besides where the shortest takes the stairs
    ([walk/route.js](walk/route.js)). Each is a draft: rewrite any line a visitor would not follow. Rooms it cannot

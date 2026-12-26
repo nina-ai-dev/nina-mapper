@@ -139,6 +139,7 @@ footer{padding-top:18px;color:#566c69;font-size:13px}
 const routes = service?.routes || {{fixture}};
 {{survey.js}}
 {{floor-core.js}}
+{{gemini.js}}
 {{scan.js}}
 {{reference.js}}
 {{floor.js}}

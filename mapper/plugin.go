@@ -93,7 +93,7 @@ func (g *G) load() error {
 		return err
 	}
 	if b == nil {
-		return errors.New("the office map has no directions yet: its staff draw the floors and save them to Nina in the map editor")
+		return errors.New("the office map has no directions yet: upload the map in her Settings (Office map)")
 	}
 	if g.d(b).s("format") != routesFormat {
 		return errors.New("the office map's directions file is not one the editor saved (" + routesFormat + ")")
