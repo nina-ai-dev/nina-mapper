@@ -1,11 +1,33 @@
 {
   "plugin": "mapper",
   "title": "Office map",
-  "modules": ["mapper-card.js"],
-  "button": {"icon": "mdi:map-marker-path", "title": "Office map", "opens": "mapper"},
-  "pages": [{"path":"mapper", "title":"Office map", "icon":"mdi:map-marker-path", "cards":[["nina-mapper-card", {"full":true}]]}],
-  "home": [["nina-mapper-card", {"compact": true}]],
-  "expanded": ["nina-mapper-card", {"expanded": true}],
-  "settings": [["nina-mapper-card", {"settings":true}]],
-  "tools": {}
+  "_doc": "The office map (nina-live docs/design/plugin-cards.md): its own module web/mapper-card.js; directions bring its page up with the route and a QR code for the visitor's phone (phone.html, a guest session of her panel); its settings card opens the map editor (mapper.html).",
+  "modules": [
+    "mapper-card.js"
+  ],
+  "home": [],
+  "pages": [
+    {
+      "path": "mapper",
+      "title": "Office map",
+      "icon": "mdi:map-marker-path",
+      "cards": [
+        [
+          "nina-mapper-card",
+          {}
+        ]
+      ]
+    }
+  ],
+  "tools": {
+    "directions": "mapper"
+  },
+  "settings": [
+    [
+      "nina-mapper-card",
+      {
+        "settings": true
+      }
+    ]
+  ]
 }

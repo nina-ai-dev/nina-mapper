@@ -859,6 +859,9 @@ function mapEditor(E){
     if(dirty&&!confirm('Open another site and discard unsaved changes?'))return;
     site=next;siteImages.clear();dirty=false;navigate();
   }
+  // Nina's plugin (nina.js): the site as it is, opened from her Drive, saved there
+  window.ninaMapper={E,site:()=>site,building:()=>buildingIndex,saved:()=>{dirty=false},
+    open:json=>{const next=C.Site.read(json);site=next;siteImages.clear();dirty=false;navigate()}};
   $('SiteFile').onchange=async e=>{
     const f=e.target.files[0];e.target.value='';if(!f)return;
     try{

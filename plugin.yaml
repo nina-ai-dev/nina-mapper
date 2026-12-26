@@ -1,6 +1,21 @@
+# nina-mapper: the office map. The staff draw each floor in the map editor (walk/, served by her panel at
+# /plugins/mapper/mapper.html: a page apart from her screens), check the directions it writes from her place to every
+# named room, and save them to Nina: her Google Drive's folder "Maps". Asked the way, Nina says the office's words; her
+# screen draws the route with a QR code: her panel's guest session, an hour, on the visitor's phone (web/phone.html).
 name: mapper
-kind: endpoints
+kind: endpoints                 # no Metis domain of its own: a tool, its cards, her Drive
 category: skills/office
-version: 0.2.0
-line: "Office directions, phone QR handoff and floor surveys"
+targets: [host, android]   # the devices it is deployed on (nina-live market/targets.go): computers and Android
+version: 0.3.0
+line: "Office directions: the staff draw the floors and check the words; Nina gives the way, with a QR code for the visitor's phone"
 web: web/cards.json
+module:
+  wasm: nina-mapper.wasm        # TinyGo, wasip1 (cmd/nina-mapper): loaded into her process, her facilities only;
+  mcp: true                     # its release carries nina-mapper.wasm
+  signin: [google]              # her own Google sign-in (her token facility): access tokens only, Drive's drive.file
+  tools:
+    - name: directions
+      description: "The way inside the office from where her screen stands, as the office's staff drew the map and checked the words: when someone asks how to get to a room, an office, the lift, the toilets or another place in the building. Say the steps it gives as they are, never a way of your own; step_free when they ask for no stairs (a wheelchair, a pram, heavy luggage). Her screen shows the route with a QR code they can scan to follow it on their phone for an hour. A place it does not know: it names the places it knows; ask which they mean."
+      input_schema: {"properties": {"to": {"description": "the place they asked for, in their words (\"room 214\", \"the boardroom\")", "type": "string"}, "step_free": {"description": "no stairs on the way", "type": "boolean"}}, "required": ["to"], "type": "object"}
+config:                         # her Settings' card for this plugin (strings; NINA_PLUGIN_CONFIG); optional
+  - {key: maps_folder, label: "The maps folder", kind: text, help: "empty: her Google Drive folder \"Maps\" (made at the first save from the map editor); or another folder's link that she made"}

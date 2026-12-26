@@ -1,0 +1,10 @@
+% nina-mapper in her ontology's terms (nina-live skills/nina/plugin-writing 4d): its port, checked by the compiler
+% against her classes; port.rows is generated from it by `metisc --rows` (nina-narratives ontology/ports.py --write).
+% Its one tool, directions, reads what the office's staff checked: what is said at each point on the way from where
+% her screen stands to a place (navigation's orientation_cue, a statement: the port's terms carry no navigation, so
+% its parent class here); it does no deed of hers. Her card draws the route and offers it to the visitor's phone.
+catalog mapper_port 1.
+include "ontology/port/terms.llp".
+
+type mapper_own < own {directions}.
+reads(directions, statement).
