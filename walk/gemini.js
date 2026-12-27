@@ -1,28 +1,22 @@
-// Gemini, signed in: a plan's picture traced by the person's own Gemini (gemini.google.com), not by the host's key.
-// The page gives the prompt the host sends Gemini Flash (evacuation/v2.txt, its schema written out, since the chat
-// has no schema to hold it to); the person pastes the picture and the prompt there and Gemini's answer back here;
-// compileFloor is evacuation/convert.py's compile_floor, in the browser, so the answer becomes the same floor draft
-// (nina.floor/1) the host's conversion makes. Nothing leaves this page by itself: the person carries both ways.
+// Gemini, signed in: a plan's picture traced in the person's own Gemini (gemini.google.com), not with the host's key.
+// The page gives Codex's floor-reference prompt (walk/prompt.txt, the one the single-floor tools copy for ChatGPT)
+// with the notes it asks for: half-metre cells, a door's width as the scale. Gemini answers a nina.plan/1 reference
+// (boxes and openings in cells) and walk/reference.js compiles it to the grid, as the paste box does. An answer in
+// the host's evacuation observation (evacuation/v2.txt) still converts, through compileFloor (convert.py's
+// compile_floor in the browser). Nothing leaves this page by itself: the person carries both ways.
 const Gemini=(()=>{
   const KINDS=['room','hallway','stairwell','elevator_shaft'];
   const CODES=['E001','E002','E007','F001','F002','F003','F004','F005','F006'];
   const KEYS=['storey','spaces','exits','assembly','here','doors','arrows','signs','uncertain'];
-  const SHAPE=`
+  const NOTES=`
 
-Answer with ONE JSON object and nothing else (no prose), with exactly these keys:
-{"storey": string,
- "spaces": [{"kind": "room"|"hallway"|"stairwell"|"elevator_shaft", "name": string, "box": [left,top,right,bottom]}],
- "exits": [[x,y]], "assembly": [[x,y]], "here": [[x,y]],
- "doors": [[x1,y1,x2,y2]], "arrows": [[x1,y1,x2,y2]],
- "signs": [{"code": "E001"|"E002"|"E007"|"F001"|"F002"|"F003"|"F004"|"F005"|"F006", "point": [x,y]}],
- "uncertain": [string]}
-Every number an integer from 0 to 1000.`;
-  const PROMPT={{gemini-prompt}}+SHAPE;
+My notes: this is a posted plan with no printed dimensions. Use 0.5 metres per cell. A single office door is about 1 metre wide (2 cells); use the door gaps and swing arcs as the scale.`;
+  const PROMPT={{codex-prompt}}+NOTES;
   const GEMINI='https://gemini.google.com/app';
 
   // answer: the JSON in Gemini's reply (a fenced block, or the object among words); missing lists made empty and
   // keys it added dropped, as the chat holds no schema; then checked as the host checks it.
-  function answer(text){
+  function object(text){
     let s=String(text||'').trim();
     const fence=s.match(/```(?:json)?\s*([\s\S]*?)```/);
     if(fence)s=fence[1];
@@ -32,6 +26,16 @@ Every number an integer from 0 to 1000.`;
     try{raw=JSON.parse(s.slice(a,b+1))}catch{throw Error('That answer is not valid JSON. Ask Gemini to answer with the JSON only.')}
     if(raw&&typeof raw==='object'&&raw.raw&&typeof raw.raw==='object')raw=raw.raw;
     if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('That answer is not one JSON object.');
+    return raw;
+  }
+  // read: a reply to the prompt above, {plan} (nina.plan/1, for compileReference), or {observation} (v2's, checked).
+  function read(text){
+    const raw=object(text);
+    if(raw.format==='nina.plan/1')return {plan:{...raw,state:'unreviewed'}};
+    return {observation:answer(raw)};
+  }
+  function answer(text){
+    const raw=typeof text==='string'?object(text):text;
     const out={};
     for(const k of KEYS)out[k]=k==='storey'?(typeof raw[k]==='string'?raw[k]:''):(Array.isArray(raw[k])?raw[k]:[]);
     return checked(out);
@@ -170,6 +174,6 @@ Every number an integer from 0 to 1000.`;
   const gem={get:()=>{try{return localStorage.getItem('mapper.gem')||''}catch{return ''}},
     set:v=>{try{v?localStorage.setItem('mapper.gem',v):localStorage.removeItem('mapper.gem')}catch{}}};
   const gemOK=u=>/^https:\/\/gemini\.google\.com\/gem\/[\w-]+\/?$/.test(u);
-  return {PROMPT,GEMINI,answer,checked,compileFloor,copyPicture,copyPrompt,gem,gemOK};
+  return {PROMPT,GEMINI,read,answer,checked,compileFloor,copyPicture,copyPrompt,gem,gemOK};
 })();
 if(typeof module!=='undefined')module.exports=Gemini;

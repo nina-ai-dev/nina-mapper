@@ -20,9 +20,10 @@ Nina gives the way inside the office, in words the office checked, and the visit
    traced by **Gemini, signed in**: on **Photo of the plan**, *1. Copy picture · open Gemini* puts the picture on the
    clipboard and opens gemini.google.com in the person's own account; paste it there (Ctrl+V), then *2. Copy prompt*
    and paste that (one paste of an image is all Gemini takes at a time); send, copy Gemini's JSON answer back into
-   the dialog and **Convert**. The prompt is the one the host sends Gemini Flash ([evacuation/v2.txt](evacuation/v2.txt));
-   the answer becomes the same floor draft the host makes ([walk/gemini.js](walk/gemini.js), the host's
-   `compile_floor` in the browser, checked against it). A Gem made once with the prompt as its instructions makes it
+   the dialog and **Convert**. The prompt is the floor-reference prompt of the single-floor tools
+   ([walk/prompt.txt](walk/prompt.txt)) with notes for half-metre cells; Gemini answers boxes and openings in cells
+   (nina.plan/1) and [walk/reference.js](walk/reference.js) compiles them to the grid ([walk/gemini.js](walk/gemini.js)).
+   An answer in the host's evacuation format still converts. A Gem made once with the prompt as its instructions makes it
    one paste: its address goes under *One paste: use a Gem*. Nothing leaves the page by itself. Check the dashed
    items, draw the doors (one-way where they are), stairs and lifts ([Survey a floor](walk/EDITOR.md)), then
    **Save site ↓**.

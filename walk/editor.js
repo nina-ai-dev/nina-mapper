@@ -589,8 +589,8 @@ function mapEditor(E){
         const url=$('GemUrl').value.trim();
         if(url&&!Gemini.gemOK(url))throw Error('A Gem address looks like https://gemini.google.com/gem/…');
         Gemini.gem.set(url);
-        const d=Gemini.compileFloor({raw:Gemini.answer($('GemAnswer').value),width:img.width,height:img.height,model:'gemini (signed in)',version:'v2'});
-        install(E.fromFloor(checkFloor(d)),img);toggle(false);setTip('Converted from Gemini\'s answer · dashed items need checking.');return;
+        const r=Gemini.read($('GemAnswer').value);
+        install(r.plan?E.fromFloor(compileReference(r.plan)):E.fromFloor(checkFloor(Gemini.compileFloor({raw:r.observation,width:img.width,height:img.height,model:'gemini (signed in)',version:'v2'}))),img);toggle(false);setTip('Converted from Gemini\'s answer · dashed items need checking.');return;
       }
       if(method==='local'){
         const pitch=Math.max(3,img.width/64,img.height/80);

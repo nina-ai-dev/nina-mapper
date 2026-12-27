@@ -3,7 +3,8 @@
 // editor's photo dialog turns a pasted answer into a level. Invented data only; nothing is sent anywhere.
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
-const src=fs.readFileSync(__dirname+'/gemini.js','utf8').replace('{{gemini-prompt}}',JSON.stringify(fs.readFileSync(__dirname+'/../evacuation/v2.txt','utf8').trim()));
+const codex=fs.readFileSync(__dirname+'/prompt.txt','utf8').trim();
+const src=fs.readFileSync(__dirname+'/gemini.js','utf8').replace('{{codex-prompt}}',JSON.stringify(codex));
 const m={exports:{}};new Function('module','navigator','localStorage',src)(m,{},{});
 const G=m.exports;
 
@@ -16,9 +17,14 @@ for(const c of JSON.parse(fs.readFileSync(__dirname+'/testdata/gemini-parity.jso
 }
 const mock=JSON.parse(fs.readFileSync(__dirname+'/testdata/gemini-parity.json','utf8'))[0].response.raw;
 
-// the prompt: the host's own (v2) and the answer's shape written out
-assert(G.PROMPT.startsWith('You are transcribing the evidence visible on ONE posted evacuation diagram'));
-assert(G.PROMPT.includes('"spaces": [{"kind": "room"|"hallway"|"stairwell"|"elevator_shaft"'));
+// the prompt: Codex's floor reference (walk/prompt.txt) word for word, then the notes it asks for
+assert(G.PROMPT.startsWith(codex+'\n\nMy notes: '));
+assert(G.PROMPT.includes('Use 0.5 metres per cell.'));
+// its answer: a nina.plan/1 reference (the prompt's own example), fenced among words; v2's observation still read
+const example=JSON.parse(codex.match(/\{"format":"nina.plan\/1".*\}/)[0]);
+const plan='Here it is:\n```json\n'+JSON.stringify({...example,state:'reviewed'})+'\n```';
+assert.deepEqual(G.read(plan),{plan:example},'a reference, kept unreviewed');
+assert.deepEqual(G.read(JSON.stringify(mock)),{observation:mock});
 
 // Gemini's chat answers: a fenced block among words, keys it left out, keys it added
 const said='Here is the JSON:\n```json\n'+JSON.stringify(mock,null,2)+'\n```\nLet me know.';
@@ -64,10 +70,19 @@ try{playwright=require('playwright')}catch{console.log('Gemini signed in: the ho
     assert(await p.evaluate(async()=>{const [it]=await navigator.clipboard.read();return it.types.includes('image/png')}),'the picture on the clipboard');
     await p.click('#edGemPrompt');
     await p.waitForFunction(()=>/Prompt copied/.test(document.querySelector('.edGemSay').textContent));
-    assert((await p.evaluate(()=>navigator.clipboard.readText())).startsWith('You are transcribing'));
+    assert((await p.evaluate(()=>navigator.clipboard.readText())).startsWith('Convert my floor-plan photo into a draft for Nina Mapper.'));
     await p.fill('#edGemAnswer','nothing useful');await p.click('#edOK');
     await p.waitForFunction(()=>/No JSON/.test(document.querySelector('#edProgress').textContent+document.querySelector('#edFields').textContent+document.querySelector('#edDialog')?.textContent));
     await p.fill('#edGemAnswer',said);await p.click('#edOK');
+    await p.waitForFunction(()=>/Converted from Gemini/.test(document.querySelector('#edTip').innerText));
+    // Codex's reference: compiled by walk/reference.js; one past its limits refused with its words
+    await p.evaluate(()=>document.querySelector('#edTip').textContent='');
+    const chooserR=p.waitForEvent('filechooser');await p.click('#edPhoto');
+    await (await chooserR).setFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await p.waitForSelector('#edGemAnswer');
+    await p.fill('#edGemAnswer',JSON.stringify({...example,cols:200}));await p.click('#edOK');
+    await p.waitForFunction(()=>/Grid limits/.test(document.querySelector('#edProgress').textContent+document.querySelector('#edFields').textContent));
+    await p.fill('#edGemAnswer',plan);await p.click('#edOK');
     await p.waitForFunction(()=>/Converted from Gemini/.test(document.querySelector('#edTip').innerText));
     // a Gem: one paste; its address kept, a wrong one refused
     const chooser2=p.waitForEvent('filechooser');await p.click('#edPhoto');
