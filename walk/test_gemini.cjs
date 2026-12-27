@@ -83,7 +83,14 @@ try{playwright=require('playwright')}catch{console.log('Gemini signed in: the ho
     await p.fill('#edGemAnswer',JSON.stringify({...example,cols:200}));await p.click('#edOK');
     await p.waitForFunction(()=>/Grid limits/.test(document.querySelector('#edProgress').textContent+document.querySelector('#edFields').textContent));
     await p.fill('#edGemAnswer',plan);await p.click('#edOK');
-    await p.waitForFunction(()=>/Converted from Gemini/.test(document.querySelector('#edTip').innerText));
+    await p.waitForFunction(()=>/Converted from the answer/.test(document.querySelector('#edTip').innerText));
+    assert(!/left closed/.test(await p.innerText('#edTip')));
+    // a door not on a shared wall: left closed and named, the rest converted
+    const chooserD=p.waitForEvent('filechooser');await p.click('#edPhoto');
+    await (await chooserD).setFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await p.waitForSelector('#edGemAnswer');
+    await p.fill('#edGemAnswer',JSON.stringify({...example,openings:[[3,3,3,3],...example.openings]}));await p.click('#edOK');
+    await p.waitForFunction(()=>/1 door left closed, not on a shared wall \(number 1\)/.test(document.querySelector('#edTip').innerText));
     // a Gem: one paste; its address kept, a wrong one refused
     const chooser2=p.waitForEvent('filechooser');await p.click('#edPhoto');
     await (await chooser2).setFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});

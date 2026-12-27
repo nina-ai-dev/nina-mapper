@@ -590,7 +590,15 @@ function mapEditor(E){
         if(url&&!Gemini.gemOK(url))throw Error('A Gem address looks like https://gemini.google.com/gem/…');
         Gemini.gem.set(url);
         const r=Gemini.read($('GemAnswer').value);
-        install(r.plan?E.fromFloor(compileReference(r.plan)):E.fromFloor(checkFloor(Gemini.compileFloor({raw:r.observation,width:img.width,height:img.height,model:'gemini (signed in)',version:'v2'}))),img);toggle(false);setTip('Converted from Gemini\'s answer · dashed items need checking.');return;
+        if(r.plan){
+          // an opening the reference cannot hold (not on a shared wall, no floor both sides) stays a closed wall, as
+          // the prompt asks of an uncertain one; the rest of the answer is not lost for it
+          const closed=[];
+          const openings=r.plan.openings.filter((o,k)=>{try{compileReference({...r.plan,openings:[o]});return true}catch{closed.push(k+1);return false}});
+          install(E.fromFloor(compileReference({...r.plan,openings})),img);toggle(false);
+          setTip('Converted from the answer · dashed items need checking'+(closed.length?' · '+closed.length+' door'+(closed.length>1?'s':'')+' left closed, not on a shared wall (number '+closed.join(', ')+')':'')+'.');return;
+        }
+        install(E.fromFloor(checkFloor(Gemini.compileFloor({raw:r.observation,width:img.width,height:img.height,model:'gemini (signed in)',version:'v2'}))),img);toggle(false);setTip('Converted from Gemini\'s answer · dashed items need checking.');return;
       }
       if(method==='local'){
         const pitch=Math.max(3,img.width/64,img.height/80);
