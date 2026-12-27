@@ -54,6 +54,9 @@ try{playwright=require('playwright')}catch{console.log('Gemini signed in: the ho
     const chooser=p.waitForEvent('filechooser');await p.click('#edPhoto');
     await (await chooser).setFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
     assert.equal(await p.inputValue('#edMethod'),'gemini');
+    assert.equal(await p.isVisible('#edLocal'),false,'the local trace note only under its method');
+    assert.ok((await p.locator('#edGemAnswer').boundingBox()).width>300,'the answer box spans the dialog');
+    await p.selectOption('#edMethod','local');assert.equal(await p.isVisible('#edLocal'),true);await p.selectOption('#edMethod','gemini');
     assert(await p.isVisible('#edGemGo'));
     await p.click('#edGemGo');
     await p.waitForFunction(()=>window.opened.length===1);

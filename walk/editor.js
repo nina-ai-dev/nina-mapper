@@ -579,7 +579,7 @@ function mapEditor(E){
       (enabled?'<div id="edAuth">'+opt('Model','Model',['gemini-3.8-flash','gemini-3.6-flash'],'gemini-3.8-flash')+
        (service.local_staff?'':input('Code','Mapper staff code','','type="password" autocomplete="off"'))+
        '<p>Convert sends this photo through the host to Google Gemini. Only send a plan you can share.</p></div>':
-       '<p>Trace grid detects lines only.</p>')+gemini+
+       '')+'<p id="edLocal">Trace grid detects lines only.</p>'+gemini+
        (inCatalog()?'<p>Plan for <b>'+esc(siteTitle())+'</b>. Other floors stay unchanged.</p>':'<p>Conversion replaces the open map. Download first to keep edits.</p>'),'Convert',async()=>{
       const method=$('Method').value;
       if(method==='layer'){toggle(false);underlay(img);return}
@@ -635,6 +635,7 @@ function mapEditor(E){
     $('GemCopy').onclick=prompt;
     $('Method').onchange=()=>{
       $('Gem').hidden=$('Method').value!=='gemini';
+      $('Local').hidden=$('Method').value!=='local';
       if($('Auth'))$('Auth').hidden=$('Method').value!=='host';
       $('OK').textContent=$('Method').value==='layer'?'Add underlay':'Convert';
     };
