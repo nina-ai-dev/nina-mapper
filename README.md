@@ -15,9 +15,26 @@ If the visitor reports a broken lift, Nina can exclude it immediately for this w
 
 Nina gives the way inside the office, in words the office checked, and the visitor can take it on their phone.
 
-1. **The map.** Staff draw each floor in the map editor. Her panel serves it at `/plugins/mapper/mapper.html`, a page
-   separate from her screens; her Settings card for the plugin opens it. Draw the rooms, corridors, doors (one-way
-   where they are), stairs and lifts with the grid tools ([Survey a floor](walk/EDITOR.md)).
+1. **The map.** Staff draw each floor in the map editor: the page Nina serves at `/plugins/mapper/mapper.html`
+   (her **Office map** page links it), or the same file opened on any computer, offline. A photo of a printed plan is
+   traced in **ChatGPT or Gemini, signed in** (no key, nothing paid): on **Photo of the plan**, choose the chat
+   (ChatGPT first); *1. Copy picture · open ChatGPT* puts the picture on the clipboard and opens the chat in the
+   person's own account; paste it there (Ctrl+V), then *2. Copy prompt* and paste that; send, copy the answer with
+   the chat's Copy button into the dialog and **Convert**. A door the answer puts off a shared wall stays closed and
+   is named; fix labels and doors in the editor. The prompt is the floor-reference prompt of the single-floor tools
+   ([walk/prompt.txt](walk/prompt.txt)) with notes for half-metre cells; Gemini answers boxes and openings in cells
+   (nina.plan/1) and [walk/reference.js](walk/reference.js) compiles them to the grid ([walk/gemini.js](walk/gemini.js)).
+   An answer in the host's evacuation format still converts. A Gem made once with the prompt as its instructions makes it
+   one paste: its address goes under *One paste: use a Gem*. Nothing leaves the page by itself. Check the dashed
+   items, draw the doors (one-way where they are), stairs and lifts ([Survey a floor](walk/EDITOR.md)), then
+   **Save site ↓**.
+   **Upload it to Nina:** her Settings → **Office map** → *Upload a map*: the site file; choose where her screen
+   stands; **Save to Nina**. Nina merges the file into the site she keeps (her Drive, folder **Maps**), by building:
+   a building of the same name is replaced, a new one added, hers the file leaves out kept; a file of another site
+   replaces hers. A building is merged whole, so one that lacks a floor she has is refused: to add a floor to her
+   building, *Download the map she keeps*, open it in the editor (**Open site file**), add the floor, save, upload.
+   The directions are then written from the merged site, from that place. Words the office edited stay with a route
+   until the map under it changes. A directions file (`nina.routes/1`) is taken as it is.
 2. **The directions.** On the site page, **Nina…** writes the way from her place (where her screen stands) to every
    named room and mark, with a step-free way besides where the shortest takes the stairs
    ([walk/route.js](walk/route.js)). Each is a draft: rewrite any line a visitor would not follow. Rooms it cannot

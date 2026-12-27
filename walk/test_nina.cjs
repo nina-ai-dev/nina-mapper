@@ -47,10 +47,23 @@ function panel() {
         s.calls.push(c.path);
         json({ floor: 'FREE' }); // her panel answers with her own state
         setTimeout(() => {
-          if (c.path === '/ui/map/save/site') { s.kept.site = c.body; tell('mapper_saved', { what: 'site', done: true }); }
+          if (c.path === '/ui/map/save/site') { // as the module merges: by building name (mapper.merge, tested in Go)
+            const name = (m) => m.zones.find((z) => z.class === 'building').name, old = s.kept.site, r = { what: 'site', done: true, added: [], replaced: [], kept: [] };
+            if (old && old.name === c.body.name) {
+              const up = new Map(c.body.buildings.map((m) => [name(m), m]));
+              const out = old.buildings.map((m) => up.has(name(m)) ? (r.replaced.push(name(m)), up.get(name(m))) : (r.kept.push(name(m)), m));
+              for (const m of c.body.buildings) if (!old.buildings.some((o) => name(o) === name(m))) { out.push(m); r.added.push(name(m)); }
+              s.kept.site = { ...c.body, buildings: out };
+            } else { s.kept.site = c.body; r.added = c.body.buildings.map(name); r.other = !!old; }
+            tell('mapper_saved', r);
+          }
           if (c.path === '/ui/map/save/routes') { s.kept.routes = c.body; tell('mapper_saved', { what: 'routes', done: true, places: new Set(c.body.routes.map((r) => r.name)).size }); }
           if (c.path === '/ui/map/open') tell('mapper_site', s.kept.site ? { site: s.kept.site, routes: s.kept.routes } : { error: 'no office map saved to Nina yet' });
           if (c.path === '/ui/route' && s.route) tell('mapper_route', s.route);
+          if (c.path === '/ui/map/state') tell('mapper_state', s.kept.routes ? { site: s.kept.routes.site, from: s.kept.routes.from, places: 1, saved: s.kept.routes.saved } : { error: 'the office map has no directions yet: upload the map in her Settings (Office map)' });
+          if (c.path === '/ui/map/plan') tell('mapper_plan', s.kept.routes ? { site: s.kept.routes.site, from: s.kept.routes.from,
+            places: [...new Set(s.kept.routes.routes.map((r) => r.name))].map((name) => ({ name })), floors: s.kept.routes.floors }
+            : { error: 'the office map has no directions yet' });
         }, 20);
         return;
       }
@@ -64,7 +77,7 @@ function panel() {
           window.Nina = { Base, stream: () => es, api: (p, b) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json()) };
           customElements.define('nina-whatsapp-card', class extends HTMLElement {});
           await import('/plugins/mapper/mapper-card.js');
-          const c = document.createElement('nina-mapper-card'); c.setConfig({}); document.body.append(c); window.card = c;
+          const c = document.createElement('nina-mapper-card'); c.setConfig(location.search === '?settings' ? { settings: true } : {}); document.body.append(c); window.card = c;
         </script></body>`);
       }
       const file = url.pathname.startsWith('/plugins/mapper/') && path.join(WEB, url.pathname.slice('/plugins/mapper/'.length));
@@ -125,6 +138,25 @@ function panel() {
     await p.goto('file://' + path.join(WEB, 'mapper.html') + '#plan');
     assert(await p.isHidden('#edSiteNina'));
 
+    // her card before anyone asks: no map yet, the editor's link and what to do; then the places and the floors
+    const c0 = await browser.newPage({ viewport: { width: 800, height: 1000 } });
+    c0.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
+    const kept = s.kept.routes; s.kept.routes = undefined;
+    await c0.goto(base + '/card.html');
+    await c0.waitForFunction(() => /No office map yet/.test(window.card?.shadowRoot?.querySelector('.plan .state')?.textContent || ''));
+    const empty = await c0.evaluate(() => { const r = card.shadowRoot; return { link: r.querySelector('.edit').textContent, href: r.querySelector('.edit').href, ask: r.querySelector('.none').hidden, canvases: r.querySelectorAll('canvas').length }; });
+    assert.deepEqual([empty.link, empty.href.endsWith('/plugins/mapper/mapper.html#plan'), empty.ask, empty.canvases], ['Open the map editor ↗', true, true, 0]);
+    await c0.screenshot({ path: path.join(tmp, 'card-nomap.png'), fullPage: true });
+    s.kept.routes = kept;
+    await c0.reload();
+    await c0.waitForFunction(() => window.card?.shadowRoot?.querySelectorAll('.plan-floors canvas').length === 2);
+    const planned = await c0.evaluate(() => { const r = card.shadowRoot; return { places: r.querySelector('.places').textContent, link: r.querySelector('.edit').textContent, ask: r.querySelector('.none').hidden }; });
+    assert(/^Ask her the way to: .*Boardroom.*\.$/.test(planned.places), planned.places);
+    assert.deepEqual([planned.link, planned.ask], ['Edit the map ↗', true]);
+    assert(await c0.evaluate(() => getComputedStyle(card.shadowRoot.querySelector('.qr')).display === 'none'), 'no empty QR box before a route');
+    await c0.screenshot({ path: path.join(tmp, 'card-plan.png'), fullPage: true });
+    await c0.close();
+
     // her card: the route Nina gave, drawn, with a QR code for the phone
     s.route = { site: 'Garden offices', from: 'Reception', to: 'Boardroom', floor: 'First floor', step_free: true,
       ...(({ say, legs }) => ({ say, legs }))(s.kept.routes.routes.find((r) => r.name === 'Boardroom' && r.step_free)), floors: s.kept.routes.floors };
@@ -132,14 +164,68 @@ function panel() {
     c.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
     await c.goto(base + '/card.html');
     await c.waitForFunction(() => window.card?.shadowRoot?.querySelector('.qr:not([hidden]) img'));
-    const shown = await c.evaluate(() => ({ to: card.shadowRoot.querySelector('.to').textContent, steps: card.shadowRoot.querySelectorAll('.steps li').length, floors: card.shadowRoot.querySelectorAll('canvas').length }));
-    assert.deepEqual(shown, { to: 'To Boardroom · First floor · step-free', steps: 7, floors: 2 });
+    const shown = await c.evaluate(() => ({ to: card.shadowRoot.querySelector('.to').textContent, steps: card.shadowRoot.querySelectorAll('.steps li').length, floors: card.shadowRoot.querySelectorAll('.route canvas').length, plan: card.shadowRoot.querySelector('.plan-floors').hidden }));
+    assert.deepEqual(shown, { to: 'To Boardroom · First floor · step-free', steps: 7, floors: 2, plan: true });
     const g = s.grants.at(-1);
     assert.equal(g.landing, '/plugins/mapper/phone.html');
     assert.deepEqual(g.paths, ['/plugins/mapper/phone', '/plugins/mapper/route-draw.js']);
     assert.deepEqual([g.actions, g.voice, g.minutes, g.scope], [[], false, 60, 'mapper']);
     assert(JSON.stringify(g).length < 60 << 10);
     assert(g.claims.route.floors[g.claims.route.legs[0].floor].rows.length < 21, 'each floor cropped to the walk');
+    // her Settings: a map uploaded (the editor's site file): the directions written from Reception and both saved;
+    // the office's edited words kept on a second upload; a directions file saved as it is; anything else refused
+    const before = s.kept; s.kept = {};
+    const st = await browser.newPage({ viewport: { width: 800, height: 900 } });
+    st.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
+    await st.goto(base + '/card.html?settings');
+    const file = (name, o) => ({ name, mimeType: 'application/json', buffer: Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)) });
+    const up = st.locator('nina-mapper-card input[type=file]');
+    await st.waitForFunction(() => /upload the map/.test(window.card?.shadowRoot?.querySelector('.state')?.textContent || ''));
+    await up.setInputFiles(file('notes.json', { hello: 1 }));
+    await st.waitForFunction(() => /Save site/.test(card.shadowRoot.querySelector('.umsg').textContent));
+    assert(await st.locator('nina-mapper-card .save').isHidden());
+    await up.setInputFiles(file('nina-site.json', siteFile()));
+    await st.waitForFunction(() => !card.shadowRoot.querySelector('.pick').hidden);
+    assert.equal(await st.evaluate(() => card.shadowRoot.querySelector('.from').selectedOptions[0].textContent), 'Reception');
+    assert(await st.locator('nina-mapper-card .b').isHidden(), 'one building: no building to choose');
+    await st.screenshot({ path: path.join(tmp, 'settings-upload.png'), fullPage: true });
+    await st.locator('nina-mapper-card .save').click();
+    await st.waitForFunction(() => /^Saved: \d+ directions from Reception/.test(card.shadowRoot.querySelector('.umsg').textContent));
+    assert.equal(s.kept.site.format, 'nina.site/1');
+    assert.equal(s.kept.routes.format, 'nina.routes/1');
+    assert.equal(s.kept.routes.from, 'Reception');
+    assert(s.kept.routes.routes.some((r) => r.name === 'Boardroom' && r.step_free), 'the lift for a step-free way');
+    await st.waitForFunction(() => /Garden offices: directions from Reception/.test(card.shadowRoot.querySelector('.state').textContent));
+    await st.screenshot({ path: path.join(tmp, 'settings-saved.png'), fullPage: true });
+    const edited = s.kept.routes.routes.find((x) => x.name === 'Studio');
+    edited.say = ['Past the blue clock, the second door.'];
+    // she keeps another building too (first in her site): the upload replaces its own and keeps hers; the directions
+    // are written from the site as she keeps it, so their building is the merged one's index
+    const annex = structuredClone(s.kept.site.buildings[0]);
+    annex.zones.find((z) => z.class === 'building').name = 'Annex';
+    s.kept.site.buildings.unshift(annex);
+    await up.setInputFiles(file('nina-site.json', siteFile()));
+    await st.waitForFunction(() => !card.shadowRoot.querySelector('.pick').hidden);
+    await st.locator('nina-mapper-card .save').click();
+    await st.waitForFunction(() => /^Saved:/.test(card.shadowRoot.querySelector('.umsg').textContent));
+    assert.deepEqual(s.kept.routes.routes.find((r) => r.id === edited.id).say, ['Past the blue clock, the second door.'], 'the office\'s words kept');
+    assert.match(await st.evaluate(() => card.shadowRoot.querySelector('.umsg').textContent), /Kept as they were: Annex\./);
+    assert.equal(s.kept.site.buildings.length, 2);
+    assert(Object.keys(s.kept.routes.floors).every((k) => k.startsWith('b1')), 'the directions in the merged site\'s building, its second');
+    // her map downloaded, to extend it in the editor
+    const [dl] = await Promise.all([st.waitForEvent('download'), st.locator('nina-mapper-card .down').click()]);
+    assert.equal(dl.suggestedFilename(), 'Garden offices (site).json');
+    assert.equal(JSON.parse(fs.readFileSync(await dl.path(), 'utf8')).buildings.length, 2);
+    const routesOnly = { ...s.kept.routes, from: 'Reception' };
+    s.kept.routes = undefined;
+    await up.setInputFiles(file('directions.json', routesOnly));
+    await st.waitForFunction(() => /Save them to Nina as they are/.test(card.shadowRoot.querySelector('.umsg').textContent));
+    await st.locator('nina-mapper-card .save').click();
+    await st.waitForFunction(() => /^Saved:/.test(card.shadowRoot.querySelector('.umsg').textContent));
+    assert.equal(s.kept.routes.routes.length, routesOnly.routes.length);
+    await st.close();
+    s.kept = before;
+
     // the visitor's phone, in the guest session
     const ph = await browser.newPage({ viewport: { width: 390, height: 844 } });
     ph.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });

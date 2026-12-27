@@ -54,6 +54,8 @@ body.editing{background:#f1f4f4;color:#19363c}
 #edInspect b{font-size:17px;font-weight:700;letter-spacing:-.45px}
 #studio .edPair{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 #studio .edPair>*{flex:1}
+#studio #edGem label{display:block;margin-top:8px}
+#studio #edGem textarea{display:block;width:100%;box-sizing:border-box;margin-top:5px;border:1px solid #c5d0c8;border-radius:8px;font:13px monospace}
 .edTrust{padding:8px 10px;border-radius:6px;background:#edf7f4;color:#066654;font-weight:600;font-size:12px}
 .edTrust.low{border:1px dashed #c59440;background:#fff7e6;color:#805013}
 #edLayers{display:grid;grid-template-columns:1fr 1fr;gap:9px 3px;margin:14px 0}

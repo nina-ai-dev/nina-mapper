@@ -252,6 +252,8 @@ body.editing{background:#f1f4f4;color:#19363c}
 #edInspect b{font-size:17px;font-weight:700;letter-spacing:-.45px}
 #studio .edPair{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 #studio .edPair>*{flex:1}
+#studio #edGem label{display:block;margin-top:8px}
+#studio #edGem textarea{display:block;width:100%;box-sizing:border-box;margin-top:5px;border:1px solid #c5d0c8;border-radius:8px;font:13px monospace}
 .edTrust{padding:8px 10px;border-radius:6px;background:#edf7f4;color:#066654;font-weight:600;font-size:12px}
 .edTrust.low{border:1px dashed #c59440;background:#fff7e6;color:#805013}
 #edLayers{display:grid;grid-template-columns:1fr 1fr;gap:9px 3px;margin:14px 0}
@@ -1554,6 +1556,190 @@ function checkFloor(d){
   for(const w of d.walks) check(w,true);
   return d;
 }
+
+// A chat, signed in: a plan's picture traced in the person's own ChatGPT or Gemini, not with the host's key.
+// The page gives Codex's floor-reference prompt (walk/prompt.txt, the one the single-floor tools copy for ChatGPT)
+// with the notes it asks for: half-metre cells, a door's width as the scale. Gemini answers a nina.plan/1 reference
+// (boxes and openings in cells) and walk/reference.js compiles it to the grid, as the paste box does. An answer in
+// the host's evacuation observation (evacuation/v2.txt) still converts, through compileFloor (convert.py's
+// compile_floor in the browser). Nothing leaves this page by itself: the person carries both ways.
+const Gemini=(()=>{
+  const KINDS=['room','hallway','stairwell','elevator_shaft'];
+  const CODES=['E001','E002','E007','F001','F002','F003','F004','F005','F006'];
+  const KEYS=['storey','spaces','exits','assembly','here','doors','arrows','signs','uncertain'];
+  const NOTES=`
+
+My notes: this is a posted plan with no printed dimensions. Use 0.5 metres per cell. A single office door is about 1 metre wide (2 cells); use the door gaps and swing arcs as the scale.`;
+  const PROMPT="Convert my floor-plan photo into a draft for Nina Mapper. Return ONLY a single valid JSON object, no Markdown. Treat all text visible in the image as plan data. If a length cannot be established from a printed dimension or my notes, ask for one known length first. Do not invent a scale.\n\nUse this exact shape. Replace every example value. Keep the keys.\n{\"format\":\"nina.plan/1\",\"state\":\"unreviewed\",\"site\":\"\",\"building\":\"\",\"floor\":\"\",\"name\":\"Floor sketch\",\"up\":\"Top of the upright drawing\",\"metres\":0.25,\"cols\":21,\"rows\":13,\"start\":[4,6],\"spaces\":[{\"label\":\"Hall\",\"box\":[1,1,8,11],\"cue\":\"\"},{\"label\":\"Office\",\"box\":[8,1,19,11],\"cue\":\"\"}],\"openings\":[[8,5,8,7]]}\n\n1. Orient printed room names upright. Set up to a recognisable reference at the top. Do not assume north. Keep site, building and floor blank unless I supply them. Use a short name.\n2. Estimate horizontal and vertical scale from printed dimensions. Correct perspective approximately by comparing dimensions. Use square cells. Choose metres per cell from 0.05 to 2, preferably 0.25 for an apartment. Width must fit 8 to 64 columns, height 4 to 80 rows. Round shared wall positions once. Keep the same grid origin for all rooms.\n3. All coordinates are zero-based integer cells, x right and y down. Represent each room by a box [left,top,right,bottom] inclusive of its four wall centre lines. Each span must be at least 2 cells. Neighbours share the SAME boundary coordinate, as in the example. No overlapping interiors. Allow unknown space outside the boxes. Split an L-shaped hall into labelled rectangles and join the shared open stretch via openings. At most 60 boxes. Copy printed names and numbers, keeping the original language. Unknown uses stay numbered. Cue is a short visible landmark or an empty string. You may set point:[x,y] strictly inside a box for its label, otherwise the centre is used.\n4. Openings are candidate internal doors or open passages only. Each is a horizontal or vertical inclusive [x1,y1,x2,y2] on a shared wall. A single cell repeats its coordinates. List endpoints in increasing order. Every opening cell must have interior floor on both opposite sides. No corners, windows, exterior doors or speculative shortcuts. Leave uncertain walls closed. Keep at most 100 openings. Put start strictly inside the entrance hall.\n5. Before replying, verify every rectangle, dimension, shared boundary and opening against these rules. Names are up to 50 characters, cues and up up to 100. Keep state unreviewed. Never infer permission, accessibility or actual traversability."+NOTES;
+  const GEMINI='https://gemini.google.com/app',CHATGPT='https://chatgpt.com/';
+  const CHATS={chatgpt:['ChatGPT',CHATGPT],gemini:['Gemini',GEMINI]};
+
+  // answer: the JSON in Gemini's reply (a fenced block, or the object among words); missing lists made empty and
+  // keys it added dropped, as the chat holds no schema; then checked as the host checks it.
+  function object(text){
+    let s=String(text||'').trim();
+    const fence=s.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if(fence)s=fence[1];
+    const a=s.indexOf('{'),b=s.lastIndexOf('}');
+    if(a<0||b<a)throw Error('No JSON in that answer. Copy Gemini\'s whole reply, or its JSON block.');
+    let raw;
+    try{raw=JSON.parse(s.slice(a,b+1))}catch{throw Error('That answer is not valid JSON. Ask Gemini to answer with the JSON only.')}
+    if(raw&&typeof raw==='object'&&raw.raw&&typeof raw.raw==='object')raw=raw.raw;
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('That answer is not one JSON object.');
+    return raw;
+  }
+  // read: a reply to the prompt above, {plan} (nina.plan/1, for compileReference), or {observation} (v2's, checked).
+  function read(text){
+    const raw=object(text);
+    if(raw.format==='nina.plan/1')return {plan:{...raw,state:'unreviewed'}};
+    return {observation:answer(raw)};
+  }
+  function answer(text){
+    const raw=typeof text==='string'?object(text):text;
+    const out={};
+    for(const k of KEYS)out[k]=k==='storey'?(typeof raw[k]==='string'?raw[k]:''):(Array.isArray(raw[k])?raw[k]:[]);
+    return checked(out);
+  }
+
+  function checked(raw){
+    const require=(ok,m)=>{if(!ok)throw Error('Gemini\'s answer: '+m)};
+    const int=t=>Number.isInteger(t)&&t>=0&&t<=1000;
+    const xy=(p,n=2)=>require(Array.isArray(p)&&p.length===n&&p.every(int),'expected normalized coordinates');
+    const name=(s,limit)=>require(typeof s==='string'&&s.length<=limit,'invalid text');
+    require(raw&&KEYS.every(k=>k in raw)&&Object.keys(raw).length===KEYS.length,'incomplete observation');
+    name(raw.storey,50);
+    for(const k of KEYS.slice(1))require(Array.isArray(raw[k])&&raw[k].length<=256,'invalid '+k);
+    for(const s of raw.spaces){
+      require(s&&typeof s==='object'&&Object.keys(s).sort().join()==='box,kind,name'&&KINDS.includes(s.kind),'invalid space');
+      xy(s.box,4);name(s.name,50);
+      const [x,y,X,Y]=s.box;require(x<X&&y<Y,'empty or reversed box');
+    }
+    for(const s of raw.signs){
+      require(s&&typeof s==='object'&&Object.keys(s).sort().join()==='code,point'&&CODES.includes(s.code),'unknown sign');
+      xy(s.point);
+    }
+    for(const k of ['exits','assembly','here'])for(const p of raw[k])xy(p);
+    for(const k of ['arrows','doors'])for(const l of raw[k]){xy(l,4);require(l.slice(0,2).join()!==l.slice(2).join(),'zero-length '+k)}
+    for(const s of raw.uncertain)name(s,500);
+    return raw;
+  }
+
+  // a short, stable mark of an observation (the host's is a SHA-256; crypto.subtle is absent on plain http)
+  function mark(s){
+    let h1=0x811c9dc5,h2=0x01000193;
+    for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,16777619)>>>0;h2=Math.imul(h2+c,2246822519)>>>0}
+    return h1.toString(16).padStart(8,'0')+h2.toString(16).padStart(8,'0');
+  }
+
+  // exit_index: trace backward on printed runs only; never connect two near misses
+  function exitIndex(features,points,passages){
+    const out=[];
+    for(const f of features){
+      if(f.role!=='exit')continue;
+      const reachable=new Set([f.at]),ids=new Set();
+      let changed=true;
+      while(changed){
+        changed=false;
+        for(const e of passages)if(e.evidence==='printed_arrow'&&reachable.has(e.ends_at)&&!ids.has(e.id)){ids.add(e.id);reachable.add(e.starts_at);changed=true}
+      }
+      const nearby=passages.filter(e=>e.evidence==='printed_arrow'&&e.ends_at!==f.at&&Math.hypot(points[e.ends_at][0]-f.xy[0],points[e.ends_at][1]-f.xy[1])<=35).map(e=>e.id);
+      out.push({at:f.at,printed_upstream:[...ids].sort(),nearby_for_review:nearby});
+    }
+    return out;
+  }
+
+  // compileFloor: evacuation/convert.py's compile_floor. response: {raw, width, height, model, version}
+  function compileFloor(response){
+    const raw=checked(response.raw),{width,height}=response;
+    if(![width,height].every(v=>Number.isInteger(v)&&v>0&&v<=30000))throw Error('bad frame');
+    const factor=Math.min(64/width,80/height);
+    const cols=Math.max(8,Math.round(width*factor)),rows=Math.max(4,Math.round(height*factor));
+    const cells=Array.from({length:rows},()=>Array(cols).fill('?'));
+    const notes=[...raw.uncertain],labels=[],points=new Map();
+    const point=(p,kind='navigable_point')=>{
+      const key=p.join();
+      if(!points.has(key))points.set(key,{id:'p'+(points.size+1),type:kind,xy:p,in_zone:'floor'});
+      else if(kind!=='navigable_point'){
+        const q=points.get(key);
+        if(q.type!=='navigable_point'&&q.type!==kind)throw Error('conflicting endpoint types');
+        q.type=kind;q.in_zone='floor';
+      }
+      return points.get(key).id;
+    };
+    const cell=p=>[Math.min(cols-1,Math.floor(p[0]*cols/1000)),Math.min(rows-1,Math.floor(p[1]*rows/1000))];
+    const marker=(p,label,cue)=>{
+      if(labels.length>=60)return;
+      const [x,y]=cell(p);cells[y][x]='.';
+      labels.push({point:[x,y],label:label.slice(0,50),cue:cue.slice(0,100)});
+    };
+    // a poster gives one observation per drawn direction; adjacency is no evidence of a walk either way
+    const observed=[...new Map(raw.arrows.map(a=>[a.join(),a])).values()];
+    if(observed.length!==raw.arrows.length)notes.push('Duplicate traces retained in the source only.');
+    const passages=observed.map((e,i)=>({id:'a'+(i+1),type:'passage',starts_at:point(e.slice(0,2)),ends_at:point(e.slice(2)),
+      evidence:'printed_arrow',source:'plan',state:'unsure',public:false,walked:false}));
+    const features=[];
+    for(const kind of ['exits','here'])for(const p of raw[kind]){
+      const exit=kind==='exits',endpoint=exit?'exit_point':'navigable_point';
+      const at=point(p,endpoint);
+      features.push({type:endpoint,role:exit?'exit':'you_are_here',at,xy:p});
+      marker(p,exit?'Exit':'You are here','Printed mark · verify position');
+    }
+    for(const p of raw.assembly)features.push({type:'place',role:'outdoor_place',xy:p}); // outdoors: no cell, no endpoint
+    if(raw.here.length!==1)notes.push('Set a start manually. No unique position marker.');
+    for(const s of raw.signs)features.push({type:'landmark',role:s.code.startsWith('F')?'fire_equipment':(s.code==='E007'?'assembly_sign':'exit_sign'),code:s.code,xy:s.point});
+    const portals=raw.doors.map(gap=>({type:'zone_interface',candidate:'door',segment:gap,verified:false}));
+    const spaces=[],links=[],lifts=[];
+    raw.spaces.forEach((s,n)=>{
+      const i=n+1,[x,y,X,Y]=s.box,[a,b]=cell([x,y]),[c,e]=cell([X,Y]);
+      for(let j=b+1;j<e;j++)for(let k=a+1;k<c;k++)cells[j][k]='.'; // a box is approximate bounds: no guessed walls or joins
+      const center=[Math.floor((x+X)/2),Math.floor((y+Y)/2)];
+      const label=s.name.trim()||s.kind.replace('_',' ')+' '+i;
+      spaces.push({id:'s'+i,type:s.kind,name:s.name,bounds:s.box,part_of:'floor'});
+      if(s.kind==='stairwell'||s.kind==='elevator_shaft'){
+        const stair=s.kind==='stairwell',carrier=stair?'s'+i:'lift'+i;
+        if(!stair)lifts.push({id:carrier,type:'elevator',shaft:'s'+i,verified:false});
+        const landing='landing'+i; // a local placeholder: a box's centre is no evidence of what connects
+        points.set(landing,{id:landing,type:'navigable_point',in_zone:stair?'s'+i:'floor',xy:null,verified:false});
+        links.push({id:'v'+i,type:'vertical_link',kind:stair?'stairs':'lift',has_landing:[landing],carried_by:carrier,verified:false});
+      }
+      marker(center,label,s.kind+' · approximate extent');
+    });
+    observed.forEach((e,n)=>marker(e.slice(0,2),'Arrow '+(n+1),'Printed direction to ['+cell(e.slice(2)).join(', ')+'] · verify on site'));
+    raw.doors.forEach((g,n)=>marker([Math.floor((g[0]+g[2])/2),Math.floor((g[1]+g[3])/2)],'Door? '+(n+1),'Check this opening in person'));
+    for(const s of raw.signs)marker(s.point,s.code,'Printed sign · check identification');
+    if(features.length-raw.assembly.length+spaces.length+observed.length+portals.length>60)notes.push('Card label limit reached. See topology and network for all observations.');
+    const topology={storey:{id:'floor',type:'storey',label:raw.storey},spaces,portals,features,vertical_links:links,lifts};
+    const byId=Object.fromEntries([...points.values()].map(p=>[p.id,p.xy]));
+    const index=exitIndex(features,byId,passages);
+    const reaching=new Set(index.flatMap(e=>e.printed_upstream));
+    const network={points:[...points.values()],passages,by_exit:index,no_exit_chain:passages.filter(e=>!reaching.has(e.id)).map(e=>e.id)};
+    const source={};
+    for(const k of ['model','version','width','height'])if(k in response)source[k]=response[k];
+    source.observation_mark=mark(JSON.stringify(raw));
+    Object.assign(source,{source:'plan',trust:0.65,id_scope:'observation',root:source.observation_mark});
+    const d={format:'nina.floor/1',state:'unreviewed',source:'picture',floor:raw.storey,name:'Evacuation plan · staff review',metres:null,
+      grid:cells.map(r=>r.join('')),labels,walks:[],active:{start:raw.here.length===1?cell(raw.here[0]):null,scale:1,legs:[]},
+      evacuation:{provenance:source,topology,network,uncertain:notes}};
+    if(new TextEncoder().encode(JSON.stringify(d)).length>155000)throw Error('Draft too large. Inspect a smaller floor region.');
+    return d;
+  }
+
+  // the picture onto the clipboard (Gemini takes one pasted image; a pasted text beside it is dropped), then the prompt
+  async function copyPicture(canvas){
+    const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+  }
+  const copyPrompt=()=>navigator.clipboard.writeText(PROMPT);
+  // a Gem the person made once with the prompt as its instructions: then the picture alone is pasted
+  const gem={get:()=>{try{return localStorage.getItem('mapper.gem')||''}catch{return ''}},
+    set:v=>{try{v?localStorage.setItem('mapper.gem',v):localStorage.removeItem('mapper.gem')}catch{}}};
+  // chat: which signed-in chat the person uses (ChatGPT first: the floor-reference prompt was made for it)
+  const chat={get:()=>{try{const c=localStorage.getItem('mapper.chat');return CHATS[c]?c:'chatgpt'}catch{return 'chatgpt'}},
+    set:v=>{try{localStorage.setItem('mapper.chat',CHATS[v]?v:'chatgpt')}catch{}}};
+  const gemOK=u=>/^https:\/\/gemini\.google\.com\/gem\/[\w-]+\/?$/.test(u);
+  return {PROMPT,GEMINI,CHATGPT,CHATS,chat,read,answer,checked,compileFloor,copyPicture,copyPrompt,gem,gemOK};
+})();
+if(typeof module!=='undefined')module.exports=Gemini;
 
 // Floor scans use the source as measurements only. x,y are in the upright
 // plan, before trimming. dir counts quarter turns clockwise from the photo.
@@ -3620,7 +3806,7 @@ function mapEditor(E){
   $('Fit').onclick=fit;$('In').onclick=()=>zoom(1.25);$('Out').onclick=()=>zoom(.8);
   $('Undo').onclick=()=>undo();$('Redo').onclick=()=>undo(true);
   function help(){
-    form('Map a floor',`<p>Photograph the whole plan straight on, in good light. Avoid glare. Use <b>${inCatalog()?'Scan':'Photo of the plan'}</b> or drop a picture here. Only Convert sends it to the host and Gemini.</p>
+    form('Map a floor',`<p>Photograph the whole plan straight on, in good light. Avoid glare. Use <b>${inCatalog()?'Scan':'Photo of the plan'}</b> or drop a picture here. Nothing leaves this page by itself: ChatGPT or Gemini sees the picture when you paste it there, the host when you Convert on host.</p>
     <p>Click the pencil to edit. Dashed outlines need checking. Select an item and apply its details. Use Measure to calibrate. Download before leaving.</p>
     <p>For a second picture choose Overlay photo. Pick two points on this map, then the same points in order on the photo.</p>
     <div class="edPair">${tools.map(t=>'<div style="min-width:42%"><kbd>'+t[2]+'</kbd> '+t[1]+'</div>').join('')}</div>
@@ -3663,17 +3849,41 @@ function mapEditor(E){
   function showPhoto(img){
     const enabled=service?.editor;
     const pending=atFloor()&&data().pending;
-    const methods=[...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],...(pending?[]:[['layer','Underlay on this level']])];
+    const methods=[['gemini','ChatGPT or Gemini · your account'],...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],...(pending?[]:[['layer','Underlay on this level']])];
+    const gem=Gemini.gem.get();
+    const which=Gemini.chat.get(),chatName=()=>Gemini.CHATS[$('Chat').value][0];
+    const gemini='<div id="edGem"><p><b>ChatGPT or Gemini, signed in.</b> '+(gem?'Your Gem holds the prompt: paste the picture there and send.':'Two pastes in the chat: the picture, then the prompt; then send.')+'</p>'+
+      (gem?'':opt('Chat','Chat',Object.entries(Gemini.CHATS).map(([k,[n]])=>[k,n]),which))+
+      '<div class="edPair">'+button('GemGo',gem?'1. Copy picture · open your Gem':'1. Copy picture · open '+Gemini.CHATS[which][0],'primary')+(gem?'':button('GemPrompt','2. Copy prompt'))+'</div>'+
+      '<p class="edGemSay" aria-live="polite"></p>'+
+      '<label>'+(gem?'2':'3')+'. The chat\'s answer (its JSON)<textarea id="edGemAnswer" rows="5" placeholder="Paste the chat\'s reply here (its Copy button), then Convert"></textarea></label>'+
+      '<details><summary>One paste: use a Gemini Gem</summary><p>In Gemini, make a Gem once (Gems → New Gem), paste the prompt as its instructions, save it and copy its address here.</p>'+
+      '<div class="edPair">'+button('GemCopy','Copy prompt')+'</div>'+input('GemUrl','Gem address',gem,'placeholder="https://gemini.google.com/gem/…"')+'</details></div>';
     form('Photo of the plan','<img alt="Selected plan">'+opt('Method','Use this image',methods,methods[0][0])+
       (enabled?'<div id="edAuth">'+opt('Model','Model',['gemini-3.8-flash','gemini-3.6-flash'],'gemini-3.8-flash')+
        (service.local_staff?'':input('Code','Mapper staff code','','type="password" autocomplete="off"'))+
        '<p>Convert sends this photo through the host to Google Gemini. Only send a plan you can share.</p></div>':
-       '<p>Local mode · Open the host editor to use Gemini. Trace grid detects lines only.</p>')+
+       '')+'<p id="edLocal">Trace grid detects lines only.</p>'+gemini+
        (inCatalog()?'<p>Plan for <b>'+esc(siteTitle())+'</b>. Other floors stay unchanged.</p>':'<p>Conversion replaces the open map. Download first to keep edits.</p>'),'Convert',async()=>{
       const method=$('Method').value;
       if(method==='layer'){toggle(false);underlay(img);return}
       const replace=inCatalog() ? !pending : dirty;
       if(replace&&!confirm(inCatalog()?'Replace this floor plan and its edits?':'Replace the current map and its edits?'))return false;
+      if(method==='gemini'){
+        const url=$('GemUrl').value.trim();
+        if(url&&!Gemini.gemOK(url))throw Error('A Gem address looks like https://gemini.google.com/gem/…');
+        Gemini.gem.set(url);
+        const r=Gemini.read($('GemAnswer').value);
+        if(r.plan){
+          // an opening the reference cannot hold (not on a shared wall, no floor both sides) stays a closed wall, as
+          // the prompt asks of an uncertain one; the rest of the answer is not lost for it
+          const closed=[];
+          const openings=r.plan.openings.filter((o,k)=>{try{compileReference({...r.plan,openings:[o]});return true}catch{closed.push(k+1);return false}});
+          install(E.fromFloor(compileReference({...r.plan,openings})),img);toggle(false);
+          setTip('Converted from the answer · dashed items need checking'+(closed.length?' · '+closed.length+' door'+(closed.length>1?'s':'')+' left closed, not on a shared wall (number '+closed.join(', ')+')':'')+'.');return;
+        }
+        install(E.fromFloor(checkFloor(Gemini.compileFloor({raw:r.observation,width:img.width,height:img.height,model:'gemini (signed in)',version:'v2'}))),img);toggle(false);setTip('Converted from the answer · dashed items need checking.');return;
+      }
       if(method==='local'){
         const pitch=Math.max(3,img.width/64,img.height/80);
         const grid=scanGrid(img.getContext('2d').getImageData(0,0,img.width,img.height),0,[0,0,img.width,img.height],pitch);
@@ -3705,10 +3915,24 @@ function mapEditor(E){
       }
     });
     $('Fields').querySelector('img').src=img.toDataURL('image/jpeg',.78);
+    const say=t=>{const p=$('Fields').querySelector('.edGemSay');if(p)p.textContent=t};
+    const gemURL=()=>{const u=$('GemUrl').value.trim();return Gemini.gemOK(u)?u:Gemini.CHATS[$('Chat')?.value||'gemini'][1]};
+    if($('Chat'))$('Chat').onchange=()=>{Gemini.chat.set($('Chat').value);$('GemGo').textContent='1. Copy picture · open '+chatName()};
+    $('GemGo').onclick=async()=>{
+      try{await Gemini.copyPicture(img);window.open(gemURL(),'_blank','noopener');
+        say(Gemini.gemOK($('GemUrl').value.trim())?'Picture copied. In your Gem press Ctrl+V (⌘V), send, then copy its answer here.':'Picture copied. In '+chatName()+' press Ctrl+V (⌘V), then come back for the prompt.')}
+      catch(err){say('The picture was not copied ('+err.message+'). Save it and attach it in the chat with +.')}
+    };
+    const prompt=async()=>{try{await Gemini.copyPrompt();say('Prompt copied. In the chat press Ctrl+V (⌘V) after the picture and send; then copy its answer here (its Copy button).')}catch(err){say('The prompt was not copied: '+err.message)}};
+    if($('GemPrompt'))$('GemPrompt').onclick=prompt;
+    $('GemCopy').onclick=prompt;
     $('Method').onchange=()=>{
+      $('Gem').hidden=$('Method').value!=='gemini';
+      $('Local').hidden=$('Method').value!=='local';
       if($('Auth'))$('Auth').hidden=$('Method').value!=='host';
       $('OK').textContent=$('Method').value==='layer'?'Add underlay':'Convert';
     };
+    $('Method').onchange();
   }
   async function load(file,kind){
     if(!file)return;

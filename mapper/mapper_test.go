@@ -2,6 +2,7 @@ package mapper
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -115,7 +116,20 @@ func fixture(t *testing.T) []byte {
 	return b
 }
 
-const site = `{"format":"nina.site/1","name":"Garden offices","buildings":[]}`
+var site = siteFile("Garden offices", bld("Main", "Ground"))
+
+// bld: an editor building document, as far as the merge reads it: its building zone and its floors (storeys).
+func bld(name string, floors ...string) string {
+	z := `{"id":"building","class":"building","name":"` + name + `","part_of":""}`
+	for k, f := range floors {
+		z += `,{"id":"storey` + strconv.Itoa(k+1) + `","class":"storey","name":"` + f + `","part_of":"building"}`
+	}
+	return `{"levels":[],"zones":[` + z + `],"editor":{"version":1}}`
+}
+
+func siteFile(name string, buildings ...string) string {
+	return `{"format":"nina.site/1","name":"` + name + `","buildings":[` + strings.Join(buildings, ",") + `]}`
+}
 
 // told: the data of the plugin event of kind told last (nil: none)
 func told(f *fake, kind string) map[string]any {
@@ -158,6 +172,9 @@ func TestNoMapYet(t *testing.T) {
 	if m := call(t, g, f, "/ui/map/state", "", "mapper_state"); !strings.Contains(m["error"].(string), "no directions yet") {
 		t.Fatalf("%v", m)
 	}
+	if m := call(t, g, f, "/ui/map/plan", "", "mapper_plan"); !strings.Contains(m["error"].(string), "no directions yet") {
+		t.Fatalf("her page's map: %v", m)
+	}
 	if m := call(t, g, f, "/ui/map/open", "", "mapper_site"); m["error"] != "no office map saved to Nina yet" {
 		t.Fatalf("%v", m)
 	}
@@ -191,6 +208,18 @@ func TestSavedThenSaid(t *testing.T) {
 	call(t, g, f, "/ui/map/save/routes", string(fixture(t)), "mapper_saved")
 	if len(d.files) != 3 || !strings.Contains(strings.Join(d.seen, ","), "PATCH /upload/files/") {
 		t.Fatalf("saved again: %d files, %q", len(d.files), d.seen)
+	}
+
+	// her page's map before anyone asks: the places, once each, and both floors their routes cross
+	pm := call(t, g, f, "/ui/map/plan", "", "mapper_plan")
+	pls, _ := pm["places"].([]any)
+	fl, _ := pm["floors"].(map[string]any)
+	names := map[string]int{}
+	for _, x := range pls {
+		names[x.(map[string]any)["name"].(string)]++
+	}
+	if pm["from"] != "Reception" || len(pls) != 8 || names["Studio"] != 1 || names["Boardroom"] != 1 || len(fl) != 2 || fl["b0l0"] == nil || fl["b0l1"] == nil {
+		t.Fatalf("her page's map: %d places %v, floors %d", len(pls), names, len(fl))
 	}
 
 	s, err := g.Tool("directions", []byte(`{"to": "the studio"}`))
@@ -308,5 +337,51 @@ func TestNorm(t *testing.T) {
 		if got := norm(in); got != want {
 			t.Fatalf("%q: %q", in, got)
 		}
+	}
+}
+
+// An upload extends the site she keeps: by building, the upload's in place of hers of that name, new ones added,
+// hers left out kept; a building that would lose a floor of hers refused; another site's file replaces hers.
+func TestMergedByBuilding(t *testing.T) {
+	g, f, d := setup(t, `{}`)
+	kept := func() doc {
+		for _, x := range d.files {
+			if x.mark == "map-site" {
+				return doc{f, x.body}
+			}
+		}
+		t.Fatal("no site file in her Drive")
+		return doc{}
+	}
+	names := func(k doc) string {
+		var out []string
+		for j := 0; j < k.n("buildings"); j++ {
+			out = append(out, buildingName(k, i("buildings", j)))
+		}
+		return strings.Join(out, ",")
+	}
+	if m := call(t, g, f, "/ui/map/save/site", siteFile("Campus", bld("North", "Ground"), bld("South", "Ground")), "mapper_saved"); m["done"] != true {
+		t.Fatalf("first: %v", m)
+	}
+	m := call(t, g, f, "/ui/map/save/site", siteFile("Campus", bld("North", "Ground", "First"), bld("East", "Ground")), "mapper_saved")
+	if m["done"] != true || fmt.Sprint(m["replaced"]) != "[North]" || fmt.Sprint(m["added"]) != "[East]" || fmt.Sprint(m["kept"]) != "[South]" {
+		t.Fatalf("extended: %v", m)
+	}
+	k := kept()
+	if names(k) != "North,South,East" || !floorNames(k, "buildings.0")["First"] || k.s("format") != "nina.site/1" || k.s("name") != "Campus" {
+		t.Fatalf("kept: %s %s", names(k), k.b)
+	}
+	m = call(t, g, f, "/ui/map/save/site", siteFile("Campus", bld("North", "Ground")), "mapper_saved")
+	if m["done"] == true || !strings.Contains(m["error"].(string), "no floor First") || !floorNames(kept(), "buildings.0")["First"] {
+		t.Fatalf("a floor lost: %v", m)
+	}
+	for _, bad := range []string{siteFile("Campus"), siteFile("Campus", bld("")), siteFile("Campus", bld("A", "G"), bld("A", "G"))} {
+		if m := call(t, g, f, "/ui/map/save/site", bad, "mapper_saved"); m["done"] == true {
+			t.Fatalf("taken: %s", bad)
+		}
+	}
+	m = call(t, g, f, "/ui/map/save/site", siteFile("Riverside", bld("Tower", "Ground")), "mapper_saved")
+	if m["done"] != true || m["other"] != true || names(kept()) != "Tower" {
+		t.Fatalf("another site: %v %s", m, names(kept()))
 	}
 }
