@@ -595,10 +595,14 @@ function mapEditor(E){
         if(r.plan){
           // an opening the reference cannot hold (not on a shared wall, no floor both sides) stays a closed wall, as
           // the prompt asks of an uncertain one; the rest of the answer is not lost for it
-          const closed=[];
-          const openings=r.plan.openings.filter((o,k)=>{try{compileReference({...r.plan,openings:[o]});return true}catch{closed.push(k+1);return false}});
-          install(E.fromFloor(compileReference({...r.plan,openings})),img);toggle(false);
-          setTip('Converted from the answer · dashed items need checking'+(closed.length?' · '+closed.length+' door'+(closed.length>1?'s':'')+' left closed, not on a shared wall (number '+closed.join(', ')+')':'')+'.');return;
+          // a box over one before it is left out and named, as a door off a shared wall is left closed
+          const spaceErr=/^(Conflicting boxes|Invalid bounds|Label outside|Check box)/,spaces=[],dropped=[];
+          for(const s of r.plan.spaces){try{compileReference({...r.plan,spaces:[...spaces,s],openings:[]});spaces.push(s)}
+            catch(err){if(spaceErr.test(err.message))dropped.push(String(s?.label||'?'));else spaces.push(s)}}
+          const plan={...r.plan,spaces},closed=[];
+          const openings=plan.openings.filter((o,k)=>{try{compileReference({...plan,openings:[o]});return true}catch{closed.push(k+1);return false}});
+          install(E.fromFloor(compileReference({...plan,openings})),img);toggle(false);
+          setTip('Converted from the answer · dashed items need checking'+(dropped.length?' · '+dropped.length+' room'+(dropped.length>1?'s':'')+' left out, over another ('+dropped.join(', ')+'): draw '+(dropped.length>1?'them':'it')+' in':'')+(closed.length?' · '+closed.length+' door'+(closed.length>1?'s':'')+' left closed, not on a shared wall (number '+closed.join(', ')+')':'')+'.');return;
         }
         install(E.fromFloor(checkFloor(Gemini.compileFloor({raw:r.observation,width:img.width,height:img.height,model:'gemini (signed in)',version:'v2'}))),img);toggle(false);setTip('Converted from the answer · dashed items need checking.');return;
       }
