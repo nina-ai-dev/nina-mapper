@@ -47,7 +47,16 @@ function panel() {
         s.calls.push(c.path);
         json({ floor: 'FREE' }); // her panel answers with her own state
         setTimeout(() => {
-          if (c.path === '/ui/map/save/site') { s.kept.site = c.body; tell('mapper_saved', { what: 'site', done: true }); }
+          if (c.path === '/ui/map/save/site') { // as the module merges: by building name (mapper.merge, tested in Go)
+            const name = (m) => m.zones.find((z) => z.class === 'building').name, old = s.kept.site, r = { what: 'site', done: true, added: [], replaced: [], kept: [] };
+            if (old && old.name === c.body.name) {
+              const up = new Map(c.body.buildings.map((m) => [name(m), m]));
+              const out = old.buildings.map((m) => up.has(name(m)) ? (r.replaced.push(name(m)), up.get(name(m))) : (r.kept.push(name(m)), m));
+              for (const m of c.body.buildings) if (!old.buildings.some((o) => name(o) === name(m))) { out.push(m); r.added.push(name(m)); }
+              s.kept.site = { ...c.body, buildings: out };
+            } else { s.kept.site = c.body; r.added = c.body.buildings.map(name); r.other = !!old; }
+            tell('mapper_saved', r);
+          }
           if (c.path === '/ui/map/save/routes') { s.kept.routes = c.body; tell('mapper_saved', { what: 'routes', done: true, places: new Set(c.body.routes.map((r) => r.name)).size }); }
           if (c.path === '/ui/map/open') tell('mapper_site', s.kept.site ? { site: s.kept.site, routes: s.kept.routes } : { error: 'no office map saved to Nina yet' });
           if (c.path === '/ui/route' && s.route) tell('mapper_route', s.route);
@@ -190,11 +199,23 @@ function panel() {
     await st.screenshot({ path: path.join(tmp, 'settings-saved.png'), fullPage: true });
     const edited = s.kept.routes.routes.find((x) => x.name === 'Studio');
     edited.say = ['Past the blue clock, the second door.'];
+    // she keeps another building too (first in her site): the upload replaces its own and keeps hers; the directions
+    // are written from the site as she keeps it, so their building is the merged one's index
+    const annex = structuredClone(s.kept.site.buildings[0]);
+    annex.zones.find((z) => z.class === 'building').name = 'Annex';
+    s.kept.site.buildings.unshift(annex);
     await up.setInputFiles(file('nina-site.json', siteFile()));
     await st.waitForFunction(() => !card.shadowRoot.querySelector('.pick').hidden);
     await st.locator('nina-mapper-card .save').click();
     await st.waitForFunction(() => /^Saved:/.test(card.shadowRoot.querySelector('.umsg').textContent));
     assert.deepEqual(s.kept.routes.routes.find((r) => r.id === edited.id).say, ['Past the blue clock, the second door.'], 'the office\'s words kept');
+    assert.match(await st.evaluate(() => card.shadowRoot.querySelector('.umsg').textContent), /Kept as they were: Annex\./);
+    assert.equal(s.kept.site.buildings.length, 2);
+    assert(Object.keys(s.kept.routes.floors).every((k) => k.startsWith('b1')), 'the directions in the merged site\'s building, its second');
+    // her map downloaded, to extend it in the editor
+    const [dl] = await Promise.all([st.waitForEvent('download'), st.locator('nina-mapper-card .down').click()]);
+    assert.equal(dl.suggestedFilename(), 'Garden offices (site).json');
+    assert.equal(JSON.parse(fs.readFileSync(await dl.path(), 'utf8')).buildings.length, 2);
     const routesOnly = { ...s.kept.routes, from: 'Reception' };
     s.kept.routes = undefined;
     await up.setInputFiles(file('directions.json', routesOnly));

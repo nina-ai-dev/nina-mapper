@@ -126,7 +126,7 @@ func TestTheMapInHerHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the editor saves the site and its directions, as her panel passes its calls on (each a POST)
-	site := []byte(`{"format":"nina.site/1","name":"Garden offices","buildings":[]}`)
+	site := []byte(`{"format":"nina.site/1","name":"Garden offices","buildings":[{"levels":[],"zones":[{"id":"building","class":"building","name":"Main","part_of":""}],"editor":{"version":1}}]}`)
 	for _, c := range []struct {
 		path string
 		body []byte

@@ -8,6 +8,7 @@ const { Base, api, stream } = window.Nina;
 import { crop, draw, floor, esc } from "./route-draw.js";
 const PLUGIN = "mapper";
 const EDITOR = new URL("./mapper.html#plan", import.meta.url).href;
+const buildingOf = (m) => m?.zones?.find((z) => z.class === "building")?.name || "";
 const PHONE = new URL("./phone.html", import.meta.url).pathname; // /plugins/mapper/phone.html, on her panel
 const call = (path, body) => api("/api/do", { action: "plugin_call", arg: JSON.stringify({ plugin: PLUGIN, path, body: body || {} }) });
 const MAX_CLAIMS = 60 << 10; // her panel takes a grant of at most 64 KB
@@ -47,9 +48,11 @@ class NinaMapperCard extends Base {
          <div class="upload"><label class="file">Upload a map <input type="file" accept=".json,application/json"></label>
            <div class="pick" hidden><label>Building <select class="b"></select></label><label>She gives the way from <select class="from"></select></label></div>
            <button class="save" hidden>Save to Nina</button><p class="umsg muted"></p></div>
-         <p class="muted">The map is the site file the map editor saves (Save site ↓). Its directions are written here, from the
-           place you choose, and kept with the map in her Google Drive (folder Maps).</p>
-         <p><a href="${EDITOR}" target="_blank" rel="noopener">Open the map editor ↗</a></p></div>`
+         <p class="muted">The map is the site file the map editor saves (Save site ↓). Nina adds its buildings to the ones she
+           keeps (a building of the same name is replaced), writes the directions from the place you choose, and keeps both
+           in her Google Drive (folder Maps). To add a floor to a building she has, download her map, add the floor in the
+           editor (Open site file), save it and upload that.</p>
+         <p><a href="${EDITOR}" target="_blank" rel="noopener">Open the map editor ↗</a> · <a href="#" class="down">Download the map she keeps</a></p></div>`
       : `<div class="route"><p class="muted none">Ask Nina the way to a room.</p><h3 class="to"></h3><ol class="steps"></ol><div class="floors"></div>
          <div class="qr" hidden><img alt="QR code: the route on your phone"><div><b>On your phone</b><div class="muted">Scan it to take these directions with you, for an hour.</div></div></div>
          <p class="msg muted"></p></div>
@@ -97,6 +100,18 @@ class NinaMapperCard extends Base {
       if (!ps.length) say("This building has no named places: name its rooms in the map editor.", "err");
     };
     q(".b").onchange = fillFrom;
+    q(".down").onclick = async (e) => {
+      e.preventDefault();
+      try {
+        const now = await this.ask("/ui/map/open", {}, "mapper_site", 20000);
+        if (!now?.site) throw Error(now?.error || "Nina has no map yet.");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(now.site)], { type: "application/json" }));
+        a.download = (now.site.name || "office") + " (site).json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      } catch (err) { say(err.message, "err"); }
+    };
     q("input[type=file]").onchange = async (e) => {
       const f = e.target.files[0];
       e.target.value = "";
@@ -113,7 +128,7 @@ class NinaMapperCard extends Base {
         } else if (j?.format === "nina.site/1") {
           lib ??= await import("./directions.js");
           site = lib.C.Site.read(j);
-          const bs = site.buildings.map((h, i) => [i, lib.E.zone(h.map, "building")?.name || h.map.zones.find((z) => z.class === "building")?.name || "Building " + (i + 1)]);
+          const bs = site.buildings.map((h, i) => [i, buildingOf(h.map) || "Building " + (i + 1)]);
           if (!bs.length) throw Error("This site has no buildings.");
           q(".b").innerHTML = bs.map(([i, n]) => `<option value="${i}">${esc(n)}</option>`).join("");
           q(".b").closest("label").hidden = bs.length < 2;
@@ -127,23 +142,29 @@ class NinaMapperCard extends Base {
     q(".save").onclick = async () => {
       q(".save").disabled = true;
       try {
-        let doc = routes;
+        let doc = routes, merged = "", mine = null;
         if (site) {
-          const b = Number(q(".b").value), h = site.buildings[b];
-          const old = await this.ask("/ui/map/open", {}, "mapper_site", 20000); // the words the office edited, kept while their route is the same
+          const name = buildingOf(site.buildings[Number(q(".b").value)].map);
+          const before = await this.ask("/ui/map/open", {}, "mapper_site", 20000); // the words the office edited, kept while their route is the same
           const kept = {};
-          for (const r of old?.routes?.routes || []) kept[r.id] = r;
-          doc = lib.D.publish(site.name, h.map, b, q(".from").value, kept);
-          if (!doc.routes.length) throw Error("No directions: no named place can be reached from there. Check the doors in the map editor.");
+          for (const r of before?.routes?.routes || []) kept[r.id] = r;
           say("Saving the map…");
-          const s = await this.ask("/ui/map/save/site", site.file(), "mapper_saved");
+          const s = await this.ask("/ui/map/save/site", site.file(), "mapper_saved", 30000);
           if (!s.done) throw Error(s.error || "the map was not saved");
+          merged = s.other ? " It replaced the other site she had." : (s.kept || []).length ? ` Kept as they were: ${s.kept.join(", ")}.` : "";
+          // the directions from the site as she keeps it now: her buildings and the upload's together
+          const now = await this.ask("/ui/map/open", {}, "mapper_site", 20000);
+          const whole = now?.site ? lib.C.Site.read(now.site) : site;
+          const b = Math.max(0, whole.buildings.findIndex((h) => buildingOf(h.map) === name));
+          mine = whole.buildings[b].map;
+          doc = lib.D.publish(whole.name, mine, b, q(".from").value, kept);
+          if (!doc.routes.length) throw Error("The map is saved, but no named place can be reached from there: check the doors in the map editor.");
         }
         say("Saving the directions…");
         const r = await this.ask("/ui/map/save/routes", doc, "mapper_saved");
         if (!r.done) throw Error(r.error || "the directions were not saved");
-        const lost = site ? lib.D.places(site.buildings[Number(q(".b").value)].map).filter((p) => p.id !== q(".from").value && !doc.routes.some((x) => x.name === p.name)).map((p) => p.name) : [];
-        say(`Saved: ${doc.routes.length} directions from ${doc.from}. Ask Nina the way to a room.` + (lost.length ? ` No way found to: ${lost.join(", ")}.` : ""), "ok");
+        const lost = mine ? lib.D.places(mine).filter((p) => p.id !== q(".from").value && !doc.routes.some((x) => x.name === p.name)).map((p) => p.name) : [];
+        say(`Saved: ${doc.routes.length} directions from ${doc.from}. Ask Nina the way to a room.` + merged + (lost.length ? ` No way found to: ${lost.join(", ")}.` : ""), "ok");
         q(".pick").hidden = q(".save").hidden = true;
         call("/ui/map/state").catch(() => {});
       } catch (err) { say(err.message, "err"); }

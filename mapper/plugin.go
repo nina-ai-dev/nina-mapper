@@ -297,7 +297,7 @@ func (g *G) show(r string, pl place) {
 //	/ui/map/state        what is published: {site, from, places, saved} or {error}           → mapper_state
 //	/ui/map/plan         her page's map: {site, from, places: [{name, building, floor}], floors} or {error} → mapper_plan
 //	/ui/map/open         the site file and its directions, for the editor                    → mapper_site
-//	/ui/map/save/site    body: the editor's site file (nina.site/1)                           → mapper_saved
+//	/ui/map/save/site    body: the editor's site file (nina.site/1), merged into hers by building → mapper_saved
 //	/ui/map/save/routes  body: its directions (nina.routes/1); Nina says them from now on     → mapper_saved
 func (g *G) UI(method, path string, body []byte) (int, []byte) {
 	if method != "POST" && method != "GET" {
@@ -405,11 +405,114 @@ func (g *G) saveSite(body []byte) []byte {
 	if d.s("format") != siteFormat || d.s("name") == "" {
 		return obj("what", "site", "error", "not a site file of the editor's ("+siteFormat+", with its name)")
 	}
-	if err := g.keep(siteMark, d.s("name")+" (site).json", body); err != nil {
+	old, err := g.read(siteMark)
+	if err != nil {
 		return obj("what", "site", "error", err.Error())
 	}
-	g.say("the office map's site file kept in her Drive")
-	return obj("what", "site", "done=", "true")
+	merged, m, err := g.merge(old, body)
+	if err != nil {
+		return obj("what", "site", "error", err.Error())
+	}
+	if len(merged) > maxDoc {
+		return obj("what", "site", "error", "the site with the buildings Nina keeps is larger than she keeps ("+strconv.Itoa(maxDoc>>10)+" KB)")
+	}
+	if err := g.keep(siteMark, d.s("name")+" (site).json", merged); err != nil {
+		return obj("what", "site", "error", err.Error())
+	}
+	g.say("the office map's site file kept in her Drive: " + strconv.Itoa(len(m.added)) + " buildings added, " +
+		strconv.Itoa(len(m.replaced)) + " replaced, " + strconv.Itoa(len(m.kept)) + " kept")
+	return obj("what", "site", "done=", "true", "added=", strs(m.added), "replaced=", strs(m.replaced), "kept=", strs(m.kept),
+		"other=", strconv.FormatBool(m.other))
+}
+
+// merged: what an upload did to the site Nina keeps, by building name.
+type merged struct {
+	added, replaced, kept []string
+	other                 bool // another site's file: it replaced hers
+}
+
+// merge: the uploaded site file into the one she keeps (old; nil: none yet). The tree is site → buildings → floors:
+// a building of the upload takes the place of hers of the same name, a new one is added, hers the upload leaves out
+// stay as they are. A building is the editor's own document (its floors' grids, spaces, doors and ids together), so it
+// is merged whole: an uploaded building that lacks a floor of hers is refused, never a floor lost. Another site's
+// file (another name) is that site, and replaces hers.
+func (g *G) merge(old, up []byte) ([]byte, merged, error) {
+	var m merged
+	u := g.d(up)
+	nu := u.n("buildings")
+	if nu == 0 {
+		return nil, m, errors.New("the site file has no buildings")
+	}
+	names, upIdx := make([]string, nu), map[string]int{}
+	for k := 0; k < nu; k++ {
+		names[k] = buildingName(u, i("buildings", k))
+		if names[k] == "" {
+			return nil, m, errors.New("building " + strconv.Itoa(k+1) + " of the site file has no name")
+		}
+		if _, dup := upIdx[names[k]]; dup {
+			return nil, m, errors.New("two buildings named " + names[k] + " in the site file")
+		}
+		upIdx[names[k]] = k
+	}
+	o := g.d(old)
+	if old == nil || o.s("name") != u.s("name") {
+		m.added, m.other = names, old != nil
+		return up, m, nil
+	}
+	var parts []string
+	used := map[int]bool{}
+	for k := 0; k < o.n("buildings"); k++ {
+		path := i("buildings", k)
+		name := buildingName(o, path)
+		j, ok := upIdx[name]
+		if !ok {
+			parts, m.kept = append(parts, o.s(path)), append(m.kept, name)
+			continue
+		}
+		have := floorNames(u, i("buildings", j))
+		for f := range floorNames(o, path) {
+			if !have[f] {
+				return nil, m, errors.New("the file's " + name + " has no floor " + f + ", which Nina keeps: open her map " +
+					"(Download the map she keeps), add to it in the map editor, save it, and upload that")
+			}
+		}
+		parts, m.replaced, used[j] = append(parts, u.s(i("buildings", j))), append(m.replaced, name), true
+	}
+	for k := 0; k < nu; k++ {
+		if !used[k] {
+			parts, m.added = append(parts, u.s(i("buildings", k))), append(m.added, names[k])
+		}
+	}
+	kv := []string{"format", siteFormat, "name", u.s("name"), "buildings=", "[" + strings.Join(parts, ",") + "]"}
+	if u.has("geography") {
+		kv = append(kv, "geography=", u.s("geography"))
+	} else if o.has("geography") {
+		kv = append(kv, "geography=", o.s("geography"))
+	}
+	return obj(kv...), m, nil
+}
+
+// buildingName: the name of the building zone of the editor's building document at path ("" none).
+func buildingName(d doc, path string) string {
+	for k := 0; k < d.n(path+".zones"); k++ {
+		z := i(path+".zones", k)
+		if d.s(z+".class") == "building" {
+			return d.s(z + ".name")
+		}
+	}
+	return ""
+}
+
+// floorNames: the names of the building's floors (its storey zones).
+func floorNames(d doc, path string) map[string]bool {
+	out := map[string]bool{}
+	for k := 0; k < d.n(path+".zones"); k++ {
+		z := i(path+".zones", k)
+		if d.s(z+".class") == "storey" {
+			out[d.s(z+".name")] = true
+		}
+	}
+	return out
 }
 
 func (g *G) saveRoutes(body []byte) []byte {

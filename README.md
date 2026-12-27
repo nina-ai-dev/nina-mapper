@@ -28,9 +28,12 @@ Nina gives the way inside the office, in words the office checked, and the visit
    items, draw the doors (one-way where they are), stairs and lifts ([Survey a floor](walk/EDITOR.md)), then
    **Save site ↓**.
    **Upload it to Nina:** her Settings → **Office map** → *Upload a map*: the site file; choose where her screen
-   stands; **Save to Nina**. The directions are written there from that place, and the map and its directions are
-   kept in her Google Drive (folder **Maps**). Words the office edited stay with a route until the map under it
-   changes. A directions file (`nina.routes/1`) is taken as it is.
+   stands; **Save to Nina**. Nina merges the file into the site she keeps (her Drive, folder **Maps**), by building:
+   a building of the same name is replaced, a new one added, hers the file leaves out kept; a file of another site
+   replaces hers. A building is merged whole, so one that lacks a floor she has is refused: to add a floor to her
+   building, *Download the map she keeps*, open it in the editor (**Open site file**), add the floor, save, upload.
+   The directions are then written from the merged site, from that place. Words the office edited stay with a route
+   until the map under it changes. A directions file (`nina.routes/1`) is taken as it is.
 2. **The directions.** On the site page, **Nina…** writes the way from her place (where her screen stands) to every
    named room and mark, with a step-free way besides where the shortest takes the stairs
    ([walk/route.js](walk/route.js)). Each is a draft: rewrite any line a visitor would not follow. Rooms it cannot
