@@ -99,6 +99,14 @@ try{playwright=require('playwright')}catch{console.log('Gemini signed in: the ho
     await p.waitForSelector('#edGemAnswer');
     await p.fill('#edGemAnswer',JSON.stringify({...example,openings:[[3,3,3,3],...example.openings]}));await p.click('#edOK');
     await p.waitForFunction(()=>/1 door left closed, not on a shared wall \(number 1\)/.test(document.querySelector('#edTip').innerText));
+    assert(!/left out/.test(await p.innerText('#edTip')));
+    // a box over one before it: left out and named, the rest converted
+    const chooserO=p.waitForEvent('filechooser');await p.click('#edPhoto');
+    await (await chooserO).setFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await p.waitForSelector('#edGemAnswer');
+    await p.fill('#edGemAnswer',JSON.stringify({...example,spaces:[...example.spaces,{...example.spaces[0],label:'Ghost'}]}));await p.click('#edOK');
+    await p.waitForFunction(()=>/1 room left out, over another \(Ghost\): draw it in/.test(document.querySelector('#edTip').innerText));
+    assert(!/left closed/.test(await p.innerText('#edTip')),'the doors of the rooms kept stay open');
     // a Gem: one paste; its address kept, a wrong one refused
     const chooser2=p.waitForEvent('filechooser');await p.click('#edPhoto');
     await (await chooser2).setFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});

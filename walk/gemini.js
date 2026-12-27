@@ -10,7 +10,7 @@ const Gemini=(()=>{
   const KEYS=['storey','spaces','exits','assembly','here','doors','arrows','signs','uncertain'];
   const NOTES=`
 
-My notes: this is a posted plan with no printed dimensions. Use 0.5 metres per cell. A single office door is about 1 metre wide (2 cells); use the door gaps and swing arcs as the scale.`;
+My notes: this is a posted plan with no printed dimensions. Use 0.5 metres per cell. A single office door is about 1 metre wide (2 cells); use the door gaps and swing arcs as the scale. Boxes may share a wall line but never overlap inside; every box spans at least 3 cells each way. Check this before you answer.`;
   const PROMPT={{codex-prompt}}+NOTES;
   const GEMINI='https://gemini.google.com/app',CHATGPT='https://chatgpt.com/';
   const CHATS={chatgpt:['ChatGPT',CHATGPT],gemini:['Gemini',GEMINI]};
