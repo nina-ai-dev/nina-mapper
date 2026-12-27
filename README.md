@@ -17,10 +17,11 @@ Nina gives the way inside the office, in words the office checked, and the visit
 
 1. **The map.** Staff draw each floor in the map editor: the page Nina serves at `/plugins/mapper/mapper.html`
    (her **Office map** page links it), or the same file opened on any computer, offline. A photo of a printed plan is
-   traced by **Gemini, signed in**: on **Photo of the plan**, *1. Copy picture · open Gemini* puts the picture on the
-   clipboard and opens gemini.google.com in the person's own account; paste it there (Ctrl+V), then *2. Copy prompt*
-   and paste that (one paste of an image is all Gemini takes at a time); send, copy Gemini's JSON answer back into
-   the dialog and **Convert**. The prompt is the floor-reference prompt of the single-floor tools
+   traced in **ChatGPT or Gemini, signed in** (no key, nothing paid): on **Photo of the plan**, choose the chat
+   (ChatGPT first); *1. Copy picture · open ChatGPT* puts the picture on the clipboard and opens the chat in the
+   person's own account; paste it there (Ctrl+V), then *2. Copy prompt* and paste that; send, copy the answer with
+   the chat's Copy button into the dialog and **Convert**. A door the answer puts off a shared wall stays closed and
+   is named; fix labels and doors in the editor. The prompt is the floor-reference prompt of the single-floor tools
    ([walk/prompt.txt](walk/prompt.txt)) with notes for half-metre cells; Gemini answers boxes and openings in cells
    (nina.plan/1) and [walk/reference.js](walk/reference.js) compiles them to the grid ([walk/gemini.js](walk/gemini.js)).
    An answer in the host's evacuation format still converts. A Gem made once with the prompt as its instructions makes it

@@ -64,9 +64,17 @@ try{playwright=require('playwright')}catch{console.log('Gemini signed in: the ho
     assert.ok((await p.locator('#edGemAnswer').boundingBox()).width>300,'the answer box spans the dialog');
     await p.selectOption('#edMethod','local');assert.equal(await p.isVisible('#edLocal'),true);await p.selectOption('#edMethod','gemini');
     assert(await p.isVisible('#edGemGo'));
+    // ChatGPT first; Gemini chosen, and kept for the next photo
+    assert.equal(await p.inputValue('#edChat'),'chatgpt');
+    assert.equal((await p.innerText('#edGemGo')).trim(),'1. Copy picture · open ChatGPT');
     await p.click('#edGemGo');
     await p.waitForFunction(()=>window.opened.length===1);
-    assert.deepEqual(await p.evaluate(()=>window.opened),['https://gemini.google.com/app']);
+    await p.selectOption('#edChat','gemini');
+    assert.equal((await p.innerText('#edGemGo')).trim(),'1. Copy picture · open Gemini');
+    await p.click('#edGemGo');
+    await p.waitForFunction(()=>window.opened.length===2);
+    assert.deepEqual(await p.evaluate(()=>window.opened),['https://chatgpt.com/','https://gemini.google.com/app']);
+    assert.equal(await p.evaluate(()=>localStorage.getItem('mapper.chat')),'gemini');
     assert(await p.evaluate(async()=>{const [it]=await navigator.clipboard.read();return it.types.includes('image/png')}),'the picture on the clipboard');
     await p.click('#edGemPrompt');
     await p.waitForFunction(()=>/Prompt copied/.test(document.querySelector('.edGemSay').textContent));
@@ -74,7 +82,7 @@ try{playwright=require('playwright')}catch{console.log('Gemini signed in: the ho
     await p.fill('#edGemAnswer','nothing useful');await p.click('#edOK');
     await p.waitForFunction(()=>/No JSON/.test(document.querySelector('#edProgress').textContent+document.querySelector('#edFields').textContent+document.querySelector('#edDialog')?.textContent));
     await p.fill('#edGemAnswer',said);await p.click('#edOK');
-    await p.waitForFunction(()=>/Converted from Gemini/.test(document.querySelector('#edTip').innerText));
+    await p.waitForFunction(()=>/Converted from the answer/.test(document.querySelector('#edTip').innerText));
     // Codex's reference: compiled by walk/reference.js; one past its limits refused with its words
     await p.evaluate(()=>document.querySelector('#edTip').textContent='');
     const chooserR=p.waitForEvent('filechooser');await p.click('#edPhoto');
@@ -104,8 +112,8 @@ try{playwright=require('playwright')}catch{console.log('Gemini signed in: the ho
     await p.waitForSelector('#edGemGo');
     assert.equal(await p.locator('#edGemPrompt').count(),0,'with a Gem, no prompt to paste');
     await p.click('#edGemGo');
-    await p.waitForFunction(()=>window.opened.length===2);
-    assert.equal(await p.evaluate(()=>window.opened[1]),'https://gemini.google.com/gem/floor-tracer');
+    await p.waitForFunction(()=>window.opened.length===3);
+    assert.equal(await p.evaluate(()=>window.opened[2]),'https://gemini.google.com/gem/floor-tracer');
     assert.deepEqual(errors,[]);
     console.log('Gemini signed in: the host\'s floors in the browser, its answers read, the editor\'s dialog passed');
   }finally{await browser.close()}

@@ -1,4 +1,4 @@
-// Gemini, signed in: a plan's picture traced in the person's own Gemini (gemini.google.com), not with the host's key.
+// A chat, signed in: a plan's picture traced in the person's own ChatGPT or Gemini, not with the host's key.
 // The page gives Codex's floor-reference prompt (walk/prompt.txt, the one the single-floor tools copy for ChatGPT)
 // with the notes it asks for: half-metre cells, a door's width as the scale. Gemini answers a nina.plan/1 reference
 // (boxes and openings in cells) and walk/reference.js compiles it to the grid, as the paste box does. An answer in
@@ -12,7 +12,8 @@ const Gemini=(()=>{
 
 My notes: this is a posted plan with no printed dimensions. Use 0.5 metres per cell. A single office door is about 1 metre wide (2 cells); use the door gaps and swing arcs as the scale.`;
   const PROMPT={{codex-prompt}}+NOTES;
-  const GEMINI='https://gemini.google.com/app';
+  const GEMINI='https://gemini.google.com/app',CHATGPT='https://chatgpt.com/';
+  const CHATS={chatgpt:['ChatGPT',CHATGPT],gemini:['Gemini',GEMINI]};
 
   // answer: the JSON in Gemini's reply (a fenced block, or the object among words); missing lists made empty and
   // keys it added dropped, as the chat holds no schema; then checked as the host checks it.
@@ -173,7 +174,10 @@ My notes: this is a posted plan with no printed dimensions. Use 0.5 metres per c
   // a Gem the person made once with the prompt as its instructions: then the picture alone is pasted
   const gem={get:()=>{try{return localStorage.getItem('mapper.gem')||''}catch{return ''}},
     set:v=>{try{v?localStorage.setItem('mapper.gem',v):localStorage.removeItem('mapper.gem')}catch{}}};
+  // chat: which signed-in chat the person uses (ChatGPT first: the floor-reference prompt was made for it)
+  const chat={get:()=>{try{const c=localStorage.getItem('mapper.chat');return CHATS[c]?c:'chatgpt'}catch{return 'chatgpt'}},
+    set:v=>{try{localStorage.setItem('mapper.chat',CHATS[v]?v:'chatgpt')}catch{}}};
   const gemOK=u=>/^https:\/\/gemini\.google\.com\/gem\/[\w-]+\/?$/.test(u);
-  return {PROMPT,GEMINI,read,answer,checked,compileFloor,copyPicture,copyPrompt,gem,gemOK};
+  return {PROMPT,GEMINI,CHATGPT,CHATS,chat,read,answer,checked,compileFloor,copyPicture,copyPrompt,gem,gemOK};
 })();
 if(typeof module!=='undefined')module.exports=Gemini;

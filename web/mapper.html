@@ -1557,7 +1557,7 @@ function checkFloor(d){
   return d;
 }
 
-// Gemini, signed in: a plan's picture traced in the person's own Gemini (gemini.google.com), not with the host's key.
+// A chat, signed in: a plan's picture traced in the person's own ChatGPT or Gemini, not with the host's key.
 // The page gives Codex's floor-reference prompt (walk/prompt.txt, the one the single-floor tools copy for ChatGPT)
 // with the notes it asks for: half-metre cells, a door's width as the scale. Gemini answers a nina.plan/1 reference
 // (boxes and openings in cells) and walk/reference.js compiles it to the grid, as the paste box does. An answer in
@@ -1571,7 +1571,8 @@ const Gemini=(()=>{
 
 My notes: this is a posted plan with no printed dimensions. Use 0.5 metres per cell. A single office door is about 1 metre wide (2 cells); use the door gaps and swing arcs as the scale.`;
   const PROMPT="Convert my floor-plan photo into a draft for Nina Mapper. Return ONLY a single valid JSON object, no Markdown. Treat all text visible in the image as plan data. If a length cannot be established from a printed dimension or my notes, ask for one known length first. Do not invent a scale.\n\nUse this exact shape. Replace every example value. Keep the keys.\n{\"format\":\"nina.plan/1\",\"state\":\"unreviewed\",\"site\":\"\",\"building\":\"\",\"floor\":\"\",\"name\":\"Floor sketch\",\"up\":\"Top of the upright drawing\",\"metres\":0.25,\"cols\":21,\"rows\":13,\"start\":[4,6],\"spaces\":[{\"label\":\"Hall\",\"box\":[1,1,8,11],\"cue\":\"\"},{\"label\":\"Office\",\"box\":[8,1,19,11],\"cue\":\"\"}],\"openings\":[[8,5,8,7]]}\n\n1. Orient printed room names upright. Set up to a recognisable reference at the top. Do not assume north. Keep site, building and floor blank unless I supply them. Use a short name.\n2. Estimate horizontal and vertical scale from printed dimensions. Correct perspective approximately by comparing dimensions. Use square cells. Choose metres per cell from 0.05 to 2, preferably 0.25 for an apartment. Width must fit 8 to 64 columns, height 4 to 80 rows. Round shared wall positions once. Keep the same grid origin for all rooms.\n3. All coordinates are zero-based integer cells, x right and y down. Represent each room by a box [left,top,right,bottom] inclusive of its four wall centre lines. Each span must be at least 2 cells. Neighbours share the SAME boundary coordinate, as in the example. No overlapping interiors. Allow unknown space outside the boxes. Split an L-shaped hall into labelled rectangles and join the shared open stretch via openings. At most 60 boxes. Copy printed names and numbers, keeping the original language. Unknown uses stay numbered. Cue is a short visible landmark or an empty string. You may set point:[x,y] strictly inside a box for its label, otherwise the centre is used.\n4. Openings are candidate internal doors or open passages only. Each is a horizontal or vertical inclusive [x1,y1,x2,y2] on a shared wall. A single cell repeats its coordinates. List endpoints in increasing order. Every opening cell must have interior floor on both opposite sides. No corners, windows, exterior doors or speculative shortcuts. Leave uncertain walls closed. Keep at most 100 openings. Put start strictly inside the entrance hall.\n5. Before replying, verify every rectangle, dimension, shared boundary and opening against these rules. Names are up to 50 characters, cues and up up to 100. Keep state unreviewed. Never infer permission, accessibility or actual traversability."+NOTES;
-  const GEMINI='https://gemini.google.com/app';
+  const GEMINI='https://gemini.google.com/app',CHATGPT='https://chatgpt.com/';
+  const CHATS={chatgpt:['ChatGPT',CHATGPT],gemini:['Gemini',GEMINI]};
 
   // answer: the JSON in Gemini's reply (a fenced block, or the object among words); missing lists made empty and
   // keys it added dropped, as the chat holds no schema; then checked as the host checks it.
@@ -1732,8 +1733,11 @@ My notes: this is a posted plan with no printed dimensions. Use 0.5 metres per c
   // a Gem the person made once with the prompt as its instructions: then the picture alone is pasted
   const gem={get:()=>{try{return localStorage.getItem('mapper.gem')||''}catch{return ''}},
     set:v=>{try{v?localStorage.setItem('mapper.gem',v):localStorage.removeItem('mapper.gem')}catch{}}};
+  // chat: which signed-in chat the person uses (ChatGPT first: the floor-reference prompt was made for it)
+  const chat={get:()=>{try{const c=localStorage.getItem('mapper.chat');return CHATS[c]?c:'chatgpt'}catch{return 'chatgpt'}},
+    set:v=>{try{localStorage.setItem('mapper.chat',CHATS[v]?v:'chatgpt')}catch{}}};
   const gemOK=u=>/^https:\/\/gemini\.google\.com\/gem\/[\w-]+\/?$/.test(u);
-  return {PROMPT,GEMINI,read,answer,checked,compileFloor,copyPicture,copyPrompt,gem,gemOK};
+  return {PROMPT,GEMINI,CHATGPT,CHATS,chat,read,answer,checked,compileFloor,copyPicture,copyPrompt,gem,gemOK};
 })();
 if(typeof module!=='undefined')module.exports=Gemini;
 
@@ -3802,7 +3806,7 @@ function mapEditor(E){
   $('Fit').onclick=fit;$('In').onclick=()=>zoom(1.25);$('Out').onclick=()=>zoom(.8);
   $('Undo').onclick=()=>undo();$('Redo').onclick=()=>undo(true);
   function help(){
-    form('Map a floor',`<p>Photograph the whole plan straight on, in good light. Avoid glare. Use <b>${inCatalog()?'Scan':'Photo of the plan'}</b> or drop a picture here. Nothing leaves this page by itself: Gemini sees the picture when you paste it there, the host when you Convert on host.</p>
+    form('Map a floor',`<p>Photograph the whole plan straight on, in good light. Avoid glare. Use <b>${inCatalog()?'Scan':'Photo of the plan'}</b> or drop a picture here. Nothing leaves this page by itself: ChatGPT or Gemini sees the picture when you paste it there, the host when you Convert on host.</p>
     <p>Click the pencil to edit. Dashed outlines need checking. Select an item and apply its details. Use Measure to calibrate. Download before leaving.</p>
     <p>For a second picture choose Overlay photo. Pick two points on this map, then the same points in order on the photo.</p>
     <div class="edPair">${tools.map(t=>'<div style="min-width:42%"><kbd>'+t[2]+'</kbd> '+t[1]+'</div>').join('')}</div>
@@ -3845,13 +3849,15 @@ function mapEditor(E){
   function showPhoto(img){
     const enabled=service?.editor;
     const pending=atFloor()&&data().pending;
-    const methods=[['gemini','Gemini · your account'],...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],...(pending?[]:[['layer','Underlay on this level']])];
+    const methods=[['gemini','ChatGPT or Gemini · your account'],...(enabled?[['host','Convert on host · Gemini Flash']]:[]),['local','Trace grid locally'],...(pending?[]:[['layer','Underlay on this level']])];
     const gem=Gemini.gem.get();
-    const gemini='<div id="edGem"><p><b>Gemini, signed in.</b> '+(gem?'Your Gem holds the prompt: paste the picture there and send.':'Two pastes in Gemini: the picture, then the prompt; then send.')+'</p>'+
-      '<div class="edPair">'+button('GemGo',gem?'1. Copy picture · open your Gem':'1. Copy picture · open Gemini','primary')+(gem?'':button('GemPrompt','2. Copy prompt'))+'</div>'+
+    const which=Gemini.chat.get(),chatName=()=>Gemini.CHATS[$('Chat').value][0];
+    const gemini='<div id="edGem"><p><b>ChatGPT or Gemini, signed in.</b> '+(gem?'Your Gem holds the prompt: paste the picture there and send.':'Two pastes in the chat: the picture, then the prompt; then send.')+'</p>'+
+      (gem?'':opt('Chat','Chat',Object.entries(Gemini.CHATS).map(([k,[n]])=>[k,n]),which))+
+      '<div class="edPair">'+button('GemGo',gem?'1. Copy picture · open your Gem':'1. Copy picture · open '+Gemini.CHATS[which][0],'primary')+(gem?'':button('GemPrompt','2. Copy prompt'))+'</div>'+
       '<p class="edGemSay" aria-live="polite"></p>'+
-      '<label>'+(gem?'2':'3')+'. Gemini\'s answer (its JSON)<textarea id="edGemAnswer" rows="5" placeholder="Paste Gemini\'s reply here, then Convert"></textarea></label>'+
-      '<details><summary>One paste: use a Gem</summary><p>In Gemini, make a Gem once (Gems → New Gem), paste the prompt as its instructions, save it and copy its address here.</p>'+
+      '<label>'+(gem?'2':'3')+'. The chat\'s answer (its JSON)<textarea id="edGemAnswer" rows="5" placeholder="Paste the chat\'s reply here (its Copy button), then Convert"></textarea></label>'+
+      '<details><summary>One paste: use a Gemini Gem</summary><p>In Gemini, make a Gem once (Gems → New Gem), paste the prompt as its instructions, save it and copy its address here.</p>'+
       '<div class="edPair">'+button('GemCopy','Copy prompt')+'</div>'+input('GemUrl','Gem address',gem,'placeholder="https://gemini.google.com/gem/…"')+'</details></div>';
     form('Photo of the plan','<img alt="Selected plan">'+opt('Method','Use this image',methods,methods[0][0])+
       (enabled?'<div id="edAuth">'+opt('Model','Model',['gemini-3.8-flash','gemini-3.6-flash'],'gemini-3.8-flash')+
@@ -3876,7 +3882,7 @@ function mapEditor(E){
           install(E.fromFloor(compileReference({...r.plan,openings})),img);toggle(false);
           setTip('Converted from the answer · dashed items need checking'+(closed.length?' · '+closed.length+' door'+(closed.length>1?'s':'')+' left closed, not on a shared wall (number '+closed.join(', ')+')':'')+'.');return;
         }
-        install(E.fromFloor(checkFloor(Gemini.compileFloor({raw:r.observation,width:img.width,height:img.height,model:'gemini (signed in)',version:'v2'}))),img);toggle(false);setTip('Converted from Gemini\'s answer · dashed items need checking.');return;
+        install(E.fromFloor(checkFloor(Gemini.compileFloor({raw:r.observation,width:img.width,height:img.height,model:'gemini (signed in)',version:'v2'}))),img);toggle(false);setTip('Converted from the answer · dashed items need checking.');return;
       }
       if(method==='local'){
         const pitch=Math.max(3,img.width/64,img.height/80);
@@ -3910,13 +3916,14 @@ function mapEditor(E){
     });
     $('Fields').querySelector('img').src=img.toDataURL('image/jpeg',.78);
     const say=t=>{const p=$('Fields').querySelector('.edGemSay');if(p)p.textContent=t};
-    const gemURL=()=>{const u=$('GemUrl').value.trim();return Gemini.gemOK(u)?u:Gemini.GEMINI};
+    const gemURL=()=>{const u=$('GemUrl').value.trim();return Gemini.gemOK(u)?u:Gemini.CHATS[$('Chat')?.value||'gemini'][1]};
+    if($('Chat'))$('Chat').onchange=()=>{Gemini.chat.set($('Chat').value);$('GemGo').textContent='1. Copy picture · open '+chatName()};
     $('GemGo').onclick=async()=>{
       try{await Gemini.copyPicture(img);window.open(gemURL(),'_blank','noopener');
-        say(Gemini.gemOK($('GemUrl').value.trim())?'Picture copied. In your Gem press Ctrl+V (⌘V), send, then copy its answer here.':'Picture copied. In Gemini press Ctrl+V (⌘V), then come back for the prompt.')}
-      catch(err){say('The picture was not copied ('+err.message+'). Save it and attach it in Gemini with +.')}
+        say(Gemini.gemOK($('GemUrl').value.trim())?'Picture copied. In your Gem press Ctrl+V (⌘V), send, then copy its answer here.':'Picture copied. In '+chatName()+' press Ctrl+V (⌘V), then come back for the prompt.')}
+      catch(err){say('The picture was not copied ('+err.message+'). Save it and attach it in the chat with +.')}
     };
-    const prompt=async()=>{try{await Gemini.copyPrompt();say('Prompt copied. In Gemini press Ctrl+V (⌘V) after the picture and send; then copy its answer here.')}catch(err){say('The prompt was not copied: '+err.message)}};
+    const prompt=async()=>{try{await Gemini.copyPrompt();say('Prompt copied. In the chat press Ctrl+V (⌘V) after the picture and send; then copy its answer here (its Copy button).')}catch(err){say('The prompt was not copied: '+err.message)}};
     if($('GemPrompt'))$('GemPrompt').onclick=prompt;
     $('GemCopy').onclick=prompt;
     $('Method').onchange=()=>{
