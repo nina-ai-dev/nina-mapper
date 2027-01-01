@@ -67,8 +67,8 @@ function panel() {
         }, 20);
         return;
       }
-      if (url.pathname === '/api/guest' && req.method === 'POST') { s.grants.push(JSON.parse(body)); return json({ ticket: 'T1', url: 'http://x/g/T1', qr: QR }); }
-      if (url.pathname === '/api/guest') return json({ scope: 'mapper', claims: s.grants.at(-1)?.claims, expires: new Date(Date.now() + 3600e3).toISOString() });
+      if (url.pathname === '/api/guest' && req.method === 'POST') { s.grants.push({ ...JSON.parse(body), expires: new Date(Date.now() + 3600e3).toISOString() }); return json({ ticket: 'T1', url: 'http://x/g/T1', qr: QR }); }
+      if (url.pathname === '/api/guest') return json({ scope: 'mapper', claims: s.grants.at(-1)?.claims, expires: s.grants.at(-1)?.expires }); // the session's own end, as her panel's
       if (url.pathname === '/card.html') {
         res.writeHead(200, { 'Content-Type': 'text/html' });
         return res.end(`<!doctype html><body><script type="module">
@@ -128,6 +128,11 @@ function panel() {
     assert.equal(Object.keys(s.kept.routes.floors).length, 2);
     // another day: opened from Nina, written again: the office's words stay where the map did not change
     await p.reload();
+    // her card's "Edit the map": the map she keeps opened by itself, the walk survey's tabs not shown
+    await p.waitForFunction(() => /Nina's map, as she keeps it/.test(document.querySelector('#edSiteStatus').textContent));
+    assert(await p.isHidden('header nav'));
+    assert.match(await p.innerText('#edCatalogMain'), /Garden offices/); // the site she keeps, its building listed
+    assert.equal((await p.textContent('#edSiteNina')).trim(), 'Save to Nina…');
     await p.click('#edSiteNina');
     await p.click('#ninaDirections .open');
     await p.waitForFunction(() => /Opened from her Drive/.test(document.querySelector('#ninaDirections .msg').textContent));
@@ -168,7 +173,7 @@ function panel() {
     assert.deepEqual(shown, { to: 'To Boardroom · First floor · step-free', steps: 7, floors: 2, plan: true });
     const g = s.grants.at(-1);
     assert.equal(g.landing, '/plugins/mapper/phone.html');
-    assert.deepEqual(g.paths, ['/plugins/mapper/phone', '/plugins/mapper/route-draw.js']);
+    assert.deepEqual(g.paths, ['/plugins/mapper/phone', '/plugins/mapper/route-draw.js', '/plugins/mapper/follow.js']);
     assert.deepEqual([g.actions, g.voice, g.minutes, g.scope], [[], false, 60, 'mapper']);
     assert(JSON.stringify(g).length < 60 << 10);
     assert(g.claims.route.floors[g.claims.route.legs[0].floor].rows.length < 21, 'each floor cropped to the walk');
@@ -234,6 +239,24 @@ function panel() {
     assert.equal(await ph.textContent('#to'), 'To Boardroom');
     assert.equal(await ph.locator('#steps li').count(), 7);
     assert.equal(await ph.locator('#floors canvas').count(), 2);
+    // followed: started (no motion in a test browser: a walking pace), a turn tapped, the sentence and the map move on
+    assert.equal(await ph.textContent('#steps li.now'), 'From Reception, go out into the Gallery.');
+    assert(await ph.isHidden('#landing'));
+    await ph.click('#start');
+    await ph.click('#turns button[data-way="left"]');
+    await ph.waitForFunction(() => /Turn left along the Gallery/.test(document.querySelector('#steps li.now')?.textContent || ''));
+    const visit = await ph.evaluate(() => JSON.parse(localStorage.getItem('nina-mapper-visit')));
+    assert.ok(visit.at.s > 0 && visit.at.leg === 0, 'where they got to, kept on the phone');
+    await ph.reload(); // a reload keeps them where they were
+    await ph.waitForSelector('#steps li.now');
+    assert.match(await ph.textContent('#steps li.now'), /Turn left along the Gallery/);
+    assert.equal(await ph.textContent('#start'), 'Go on walking');
+    assert.ok(await ph.locator('#see button').count() > 0, 'what to look for on the way: the map\'s references');
+    await ph.click('#start');
+    const s0 = (await ph.evaluate(() => JSON.parse(localStorage.getItem('nina-mapper-visit')))).at.s;
+    await ph.click('#see button:last-child'); // the farthest reference in sight: seen, the visitor is put there
+    const s1 = (await ph.evaluate(() => JSON.parse(localStorage.getItem('nina-mapper-visit')))).at.s;
+    assert.ok(s1 > s0 + 1, `a reference seen moves them on: ${s0} → ${s1}`);
     await ph.screenshot({ path: path.join(tmp, 'phone.png') });
     await c.screenshot({ path: path.join(tmp, 'card.png'), fullPage: true });
     assert.deepEqual(errors, []);

@@ -18,7 +18,7 @@ export function grant(route) {
   let r = crop(route);
   if (JSON.stringify(r).length > MAX_CLAIMS) r = { ...r, legs: [], floors: {} }; // the words alone
   const base = PHONE.slice(0, PHONE.lastIndexOf("/") + 1);
-  return { scope: "mapper", landing: PHONE, paths: [base + "phone", base + "route-draw.js"], actions: [], voice: false, minutes: 60, claims: { route: r } };
+  return { scope: "mapper", landing: PHONE, paths: [base + "phone", base + "route-draw.js", base + "follow.js"], actions: [], voice: false, minutes: 60, claims: { route: r } };
 }
 
 class NinaMapperCard extends Base {

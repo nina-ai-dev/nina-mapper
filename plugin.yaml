@@ -6,7 +6,7 @@ name: mapper
 kind: endpoints                 # no Metis domain of its own: a tool, its cards, her Drive
 category: skills/office
 targets: [host, android]   # the devices it is deployed on (nina-live market/targets.go): computers and Android
-version: 0.3.3
+version: 0.4.0
 line: "Office directions: the staff draw the floors and check the words; Nina gives the way, with a QR code for the visitor's phone"
 web: web/cards.json
 module:

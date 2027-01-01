@@ -35,7 +35,9 @@ Nina gives the way inside the office, in words the office checked, and the visit
    building, *Download the map she keeps*, open it in the editor (**Open site file**), add the floor, save, upload.
    The directions are then written from the merged site, from that place. Words the office edited stay with a route
    until the map under it changes. A directions file (`nina.routes/1`) is taken as it is.
-2. **The directions.** On the site page, **Nina…** writes the way from her place (where her screen stands) to every
+   Her card's **Edit the map** opens the editor on the map she keeps, straight from her Drive: change a label, a door
+   or a floor, then **Save to Nina…**.
+2. **The directions.** On the site page, **Save to Nina…** writes the way from her place (where her screen stands) to every
    named room and mark, with a step-free way besides where the shortest takes the stairs
    ([walk/route.js](walk/route.js)). Each is a draft: rewrite any line a visitor would not follow. Rooms it cannot
    reach are listed, so a missing door shows up.
@@ -46,7 +48,14 @@ Nina gives the way inside the office, in words the office checked, and the visit
    she says the office's words. A place it does not know: she names the places it knows and asks.
 5. **On the phone.** Her screen draws the route and shows a QR code: her panel's guest session, for an hour. The
    phone page ([web/phone.html](web/phone.html)) shows the steps and the route on each floor, and reaches nothing
-   else of hers: no pages, no voice.
+   else of hers: no pages, no voice. **Start walking** follows the visitor along it ([web/follow.js](web/follow.js)):
+   a dot on the map, the step they are at lit, what to look for next. Their place along the walk is solved as a
+   small factor graph (least squares): the steps counted (times a stride it learns), each turn matched to the next
+   corner turning that way, and each reference they tap ("I see Building 5": the named signs and rooms the map has
+   along the walk) holding them there; a turn that is on no corner ahead is told, not forced. Steps and turns come
+   from the phone's motion sensors where the browser gives them (a page on https), else a walking pace; the taps
+   always work. The route and where they got to stay on the phone for the session's hour (a reload or a lost Wi-Fi
+   keeps them); nothing goes back.
 
 **Needs:** Nina with her Google sign-in (Drive's `drive.file`). For the QR code, her panel's guest sessions
 (`web: guests:` in her dialogue config, with `base:` the address phones on the visitors' network reach). Without
@@ -54,7 +63,7 @@ them, she still gives the directions and her screen draws them.
 
 **Code:** the module ([mapper/](mapper/), TinyGo, [cmd/nina-mapper](cmd/nina-mapper/main.go)) only looks up and
 keeps what the editor published (`nina.routes/1`); the routes are computed in the editor. Checks: `go test ./...`
-(the module in Nina's own module host too), `node walk/test_route.cjs`, and the browser checks
+(the module in Nina's own module host too), `node walk/test_route.cjs`, `node --test walk/test_follow.mjs`, and the browser checks
 `walk/test_nina.cjs`, `walk/test_editor.cjs`, `walk/test_catalog.cjs` (Playwright).
 
 ## Share a route or extract a plan in the card

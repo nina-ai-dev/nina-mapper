@@ -15,7 +15,7 @@ export function crop(route, margin = 4) {
     const x1 = Math.min(f.rows[0].length - 1, Math.max(...xs) + margin), y1 = Math.min(f.rows.length - 1, Math.max(...ys) + margin);
     const key = leg.floor + "@" + legs.length;
     floors[key] = { name: f.name, rows: f.rows.slice(y0, y1 + 1).map((r) => r.slice(x0, x1 + 1)) };
-    legs.push({ floor: key, path: leg.path.map(([x, y]) => [x - x0, y - y0]) });
+    legs.push({ floor: key, path: leg.path.map(([x, y]) => [x - x0, y - y0]), ...(leg.refs ? { refs: leg.refs } : {}) }); // refs: by index on the path, as they were
   }
   return { ...route, legs, floors };
 }
@@ -55,6 +55,16 @@ export function draw(canvas, route, n, step = Infinity) {
   g.lineWidth = 2; g.strokeStyle = "#1b6ef3"; g.fillStyle = "#fff";
   g.beginPath(); g.arc(sx, sy, Math.max(4, cell), 0, 7); g.fill(); g.stroke();
   g.fillStyle = "#e5484d"; g.beginPath(); g.arc(ex, ey, Math.max(4, cell), 0, 7); g.fill();
+}
+
+// you: a leg drawn with the visitor's place on it (a point between cells, [x, y]) and the walk behind them dimmed
+export function you(canvas, route, n, at) {
+  draw(canvas, route, n);
+  const f = route.floors[route.legs[n].floor], W = f.rows[0].length;
+  const cell = parseFloat(canvas.style.width) / W, g = canvas.getContext("2d");
+  const x = at[0] * cell + cell / 2, y = at[1] * cell + cell / 2;
+  g.fillStyle = "rgba(27,110,243,.18)"; g.beginPath(); g.arc(x, y, Math.max(10, cell * 2.2), 0, 7); g.fill();
+  g.fillStyle = "#1b6ef3"; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(x, y, Math.max(5, cell * 0.9), 0, 7); g.fill(); g.stroke();
 }
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

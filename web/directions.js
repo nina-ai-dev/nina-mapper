@@ -893,6 +893,25 @@ const Directions = (() => {
     return out;
   }
 
+  // refs: what a visitor sees along one floor's walk, for their phone to place them on it: each named sign (a mark
+  // within two cells of the walk) and each named room or hallway the walk enters, at the walk's cell nearest it
+  // ({name, i, kind}: i its index on the path), in the order met; her own place left out.
+  function refs(m, l, path, from) {
+    const own = new Map();
+    for (const s of m.spaces) if (s.level === l) for (const p of s.cells) own.set(String(p), s.id);
+    const nameOf = (z) => (named(z) ? z.name.trim() : '');
+    const out = [], seen = new Set();
+    const add = (name, i, kind) => { if (name && !seen.has(name)) { seen.add(name); out.push({ name, i, kind }); } };
+    const startName = nameOf(zoneOf(m, from) || m.marks.find((k) => k.id === from));
+    if (startName) seen.add(startName);
+    path.forEach((p, i) => {
+      for (const k of m.marks) if (k.level === l && k.id !== from && Math.abs(k.at[0] - p[0]) + Math.abs(k.at[1] - p[1]) <= 2) add(nameOf(k), i, k.kind || 'sign');
+      const o = own.get(String(p));
+      if (o && o !== from) add(nameOf(zoneOf(m, o)), i, zoneOf(m, o)?.class || 'room');
+    });
+    return out.sort((a, b) => a.i - b.i);
+  }
+
   // publish: the directions from her place in one building of a site, as Nina keeps them (nina.routes/1): each
   // floor's grid once, each route's words (the office's, where it changed the draft and the draft is still the same;
   // else the new draft, marked changed) and its walk on each floor. kept: the last published, by route id.
@@ -906,7 +925,7 @@ const Directions = (() => {
       const legs = r.levels.map((lv) => {
         const key = 'b' + b + 'l' + lv.level;
         floors[key] ??= { building, name: lv.name, rows: lv.rows };
-        return { floor: key, path: lv.path };
+        return { floor: key, path: lv.path, refs: refs(m, lv.level, lv.path, from) };
       });
       const changed = !!last && !same(last.draft, r.say);
       routes.push({ id, name: r.name, words: r.words || [], building, floor: r.floor, step_free: r.stepFree,

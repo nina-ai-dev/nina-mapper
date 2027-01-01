@@ -53,7 +53,7 @@ function ninaLink(D) {
   document.body.append(dlg);
   const q = (s) => dlg.querySelector(s);
   const say = (t, err) => { q('.msg').textContent = t; q('.msg').classList.toggle('err', !!err); };
-  let doc = null;
+  let doc = null, fromName;
 
   function fill(fromName) {
     const site = M.site();
@@ -116,6 +116,26 @@ function ninaLink(D) {
   };
   q('.close').onclick = () => dlg.close();
   button.hidden = false;
-  button.onclick = () => { fill(Object.values(kept)[0] ? doc?.from : undefined); dlg.showModal(); };
+  button.textContent = 'Save to Nina…';
+  button.classList.add('primary');
+  const download = document.getElementById('edSiteSave');
+  if (download) { download.classList.remove('primary'); download.textContent = 'Download ↓'; download.title = 'The site file, to keep or to send'; }
+  button.onclick = () => { fill(doc?.from || fromName); dlg.showModal(); if (doc === null && M.site()) make(); };
+
+  // her map editor (her card's "Edit the map"): the map she keeps, opened at once; the other tools of this page (the
+  // walk survey, the visitor preview) are not hers, so they are not shown
+  const style = document.createElement('style');
+  style.textContent = 'body.ninaServed header nav{display:none}';
+  document.head.append(style);
+  document.body.classList.add('ninaServed');
+  const status = (t) => { const el = document.getElementById('edSiteStatus'); if (el) el.textContent = t; };
+  status('Opening the map Nina keeps…');
+  ask('/ui/map/open', {}, 'mapper_site').then((r) => {
+    if (r.error || !r.site) { status(/no map|not found|none/i.test(r.error || '') || !r.site ? 'Nina keeps no map yet: create it here, then Save to Nina.' : r.error); return; }
+    try { M.open(r.site); } catch (e) { status(e.message); return; }
+    remember(r.routes);
+    fromName = r.routes?.from;
+    status(`Nina's map, as she keeps it${r.routes?.saved ? ' (saved ' + String(r.routes.saved).slice(0, 16).replace('T', ' ') + ')' : ''}. Change what you need, then Save to Nina.`);
+  });
 }
 ninaLink(Directions);

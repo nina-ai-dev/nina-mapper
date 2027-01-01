@@ -4464,6 +4464,25 @@ const Directions = (() => {
     return out;
   }
 
+  // refs: what a visitor sees along one floor's walk, for their phone to place them on it: each named sign (a mark
+  // within two cells of the walk) and each named room or hallway the walk enters, at the walk's cell nearest it
+  // ({name, i, kind}: i its index on the path), in the order met; her own place left out.
+  function refs(m, l, path, from) {
+    const own = new Map();
+    for (const s of m.spaces) if (s.level === l) for (const p of s.cells) own.set(String(p), s.id);
+    const nameOf = (z) => (named(z) ? z.name.trim() : '');
+    const out = [], seen = new Set();
+    const add = (name, i, kind) => { if (name && !seen.has(name)) { seen.add(name); out.push({ name, i, kind }); } };
+    const startName = nameOf(zoneOf(m, from) || m.marks.find((k) => k.id === from));
+    if (startName) seen.add(startName);
+    path.forEach((p, i) => {
+      for (const k of m.marks) if (k.level === l && k.id !== from && Math.abs(k.at[0] - p[0]) + Math.abs(k.at[1] - p[1]) <= 2) add(nameOf(k), i, k.kind || 'sign');
+      const o = own.get(String(p));
+      if (o && o !== from) add(nameOf(zoneOf(m, o)), i, zoneOf(m, o)?.class || 'room');
+    });
+    return out.sort((a, b) => a.i - b.i);
+  }
+
   // publish: the directions from her place in one building of a site, as Nina keeps them (nina.routes/1): each
   // floor's grid once, each route's words (the office's, where it changed the draft and the draft is still the same;
   // else the new draft, marked changed) and its walk on each floor. kept: the last published, by route id.
@@ -4477,7 +4496,7 @@ const Directions = (() => {
       const legs = r.levels.map((lv) => {
         const key = 'b' + b + 'l' + lv.level;
         floors[key] ??= { building, name: lv.name, rows: lv.rows };
-        return { floor: key, path: lv.path };
+        return { floor: key, path: lv.path, refs: refs(m, lv.level, lv.path, from) };
       });
       const changed = !!last && !same(last.draft, r.say);
       routes.push({ id, name: r.name, words: r.words || [], building, floor: r.floor, step_free: r.stepFree,
@@ -4546,7 +4565,7 @@ function ninaLink(D) {
   document.body.append(dlg);
   const q = (s) => dlg.querySelector(s);
   const say = (t, err) => { q('.msg').textContent = t; q('.msg').classList.toggle('err', !!err); };
-  let doc = null;
+  let doc = null, fromName;
 
   function fill(fromName) {
     const site = M.site();
@@ -4609,7 +4628,27 @@ function ninaLink(D) {
   };
   q('.close').onclick = () => dlg.close();
   button.hidden = false;
-  button.onclick = () => { fill(Object.values(kept)[0] ? doc?.from : undefined); dlg.showModal(); };
+  button.textContent = 'Save to Nina…';
+  button.classList.add('primary');
+  const download = document.getElementById('edSiteSave');
+  if (download) { download.classList.remove('primary'); download.textContent = 'Download ↓'; download.title = 'The site file, to keep or to send'; }
+  button.onclick = () => { fill(doc?.from || fromName); dlg.showModal(); if (doc === null && M.site()) make(); };
+
+  // her map editor (her card's "Edit the map"): the map she keeps, opened at once; the other tools of this page (the
+  // walk survey, the visitor preview) are not hers, so they are not shown
+  const style = document.createElement('style');
+  style.textContent = 'body.ninaServed header nav{display:none}';
+  document.head.append(style);
+  document.body.classList.add('ninaServed');
+  const status = (t) => { const el = document.getElementById('edSiteStatus'); if (el) el.textContent = t; };
+  status('Opening the map Nina keeps…');
+  ask('/ui/map/open', {}, 'mapper_site').then((r) => {
+    if (r.error || !r.site) { status(/no map|not found|none/i.test(r.error || '') || !r.site ? 'Nina keeps no map yet: create it here, then Save to Nina.' : r.error); return; }
+    try { M.open(r.site); } catch (e) { status(e.message); return; }
+    remember(r.routes);
+    fromName = r.routes?.from;
+    status(`Nina's map, as she keeps it${r.routes?.saved ? ' (saved ' + String(r.routes.saved).slice(0, 16).replace('T', ' ') + ')' : ''}. Change what you need, then Save to Nina.`);
+  });
 }
 ninaLink(Directions);
 

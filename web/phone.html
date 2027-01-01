@@ -5,22 +5,43 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Directions</title>
 <!-- The visitor's phone (nina-mapper): the route Nina gave at reception, from her panel's guest session (a QR code on
-     her screen, an hour): GET /api/guest gives its claims. Nothing here reaches her own pages or her voice. -->
+     her screen, an hour): GET /api/guest gives its claims. Nothing here reaches her own pages or her voice. The walk
+     is followed on the phone alone (follow.js): its steps and turns where the browser gives them, the visitor's taps
+     always; nothing of it is sent anywhere. -->
 <style>
   body { font: 18px/1.45 system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #18212a; }
-  header { background: #14324a; color: #fff; padding: 14px 16px; }
+  header { background: #14324a; color: #fff; padding: 14px 16px; position: sticky; top: 0; z-index: 2; }
   header h1 { font-size: 1.25em; margin: 0; } header p { margin: 4px 0 0; opacity: .8; font-size: .9em; }
   main { padding: 12px 16px 40px; }
-  ol { padding-left: 1.3em; } li { margin: 6px 0; }
-  li.now { font-weight: 600; }
+  ol { padding-left: 1.3em; } li { margin: 6px 0; } li.done { opacity: .45; }
+  li.now { font-weight: 650; background: #fff3c4; border-radius: 6px; padding: 2px 6px; margin-left: -6px; }
   h2 { font-size: 1em; margin: 18px 0 6px; opacity: .75; font-weight: 500; }
   canvas { width: 100%; display: block; background: #fff; border-radius: 8px; }
   .note { opacity: .7; font-size: .9em; } .err { color: #b4321f; }
+  .follow { background: #fff; border-radius: 10px; padding: 10px 12px; margin: 10px 0; box-shadow: 0 1px 3px #0001; }
+  .follow .next { font-size: 1.15em; font-weight: 600; min-height: 1.4em; }
+  .follow .said { color: #b06000; min-height: 1em; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  button { font: inherit; border: 0; border-radius: 999px; padding: 9px 14px; background: #e3e9ef; color: #18212a; }
+  button.go { background: #1b6ef3; color: #fff; font-weight: 600; }
+  .see button { background: #e7f4ea; } .turns button { min-width: 7em; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <header><h1 id="to">Directions</h1><p id="ends"></p></header>
-<main><ol id="steps"></ol><div id="floors"></div><p class="note" id="note"></p></main>
+<main>
+  <div class="follow" id="follow" hidden>
+    <div class="next" id="next"></div><div class="said" id="said"></div>
+    <canvas id="here"></canvas>
+    <div class="row"><button class="go" id="start">Start walking</button><button id="pause" hidden>Pause</button></div>
+    <div class="row turns" id="turns" hidden><button data-way="left">↰ I turned left</button><button data-way="right">I turned right ↱</button></div>
+    <div class="row see" id="see"></div>
+    <div class="row"><button class="go" id="landing" hidden></button></div>
+    <p class="note" id="how"></p>
+  </div>
+  <ol id="steps"></ol><div id="floors"></div><p class="note" id="note"></p>
+</main>
 <script type="module" src="phone.js"></script>
 </body>
 </html>
