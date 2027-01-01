@@ -43,6 +43,7 @@ jobs:
       - name: directions and the editor's model (no browser)
         run: |
           node walk/test_route.cjs
+          node --test walk/test_follow.mjs
           node walk/test_level.cjs
           node walk/test_floor.cjs
           node walk/fixture.cjs | cmp - mapper/testdata/routes.json || { echo "mapper/testdata/routes.json is not what walk/fixture.cjs writes"; exit 1; }
