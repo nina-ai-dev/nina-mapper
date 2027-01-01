@@ -85,7 +85,9 @@ export class Follower {
   reset(s = 0, sigma = 0.5) {
     this.events = [{ n: 0 }]; // event k: n steps since event k-1; its factor (turn, reference) if any
     this.prior = { s, sigma };
-    this.lambda = { v: this.lambda?.v ?? this.stride0, sigma: this.lambda ? Math.max(0.05, this.lambda.sigma) : this.stride0 * 0.25 };
+    // the stride learnt so far goes on (to the next floor, after a reference re-anchors): its prior, a little firmer
+    const learnt = this.stride ?? this.lambda?.v ?? this.stride0;
+    this.lambda = { v: learnt, sigma: this.lambda ? Math.max(0.05, Math.min(this.lambda.sigma, Math.abs(learnt - this.stride0) + 0.08)) : this.stride0 * 0.25 };
     this.pending = 0;
     this.used = new Set(); // corners already matched (their i)
     this.s = s;

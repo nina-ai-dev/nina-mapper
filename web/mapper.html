@@ -4475,10 +4475,31 @@ const Directions = (() => {
     const add = (name, i, kind) => { if (name && !seen.has(name)) { seen.add(name); out.push({ name, i, kind }); } };
     const startName = nameOf(zoneOf(m, from) || m.marks.find((k) => k.id === from));
     if (startName) seen.add(startName);
+    // a named mark's room where the floor has no painted spaces: the cells around it inside its walls and doors,
+    // and its doors (the doors' cells next to them): passing a door, its room's name is on it
+    const rows = m.levels[l].rows, inside = new Map(), doors = new Map();
+    const open = (x, y) => ['.', '#', '<'].includes(rows[y]?.[x]);
+    for (const k of m.marks) {
+      if (k.level !== l || !named(k) || k.id === from || !open(k.at[0], k.at[1])) continue;
+      const seen = new Set([String(k.at)]), todo = [k.at];
+      while (todo.length && seen.size <= 400) {
+        const [x, y] = todo.pop();
+        for (const [dx, dy] of dirs) {
+          const q = [x + dx, y + dy], key = String(q);
+          if (seen.has(key)) continue;
+          if (rows[q[1]]?.[q[0]] === '+') { doors.set(key, [...(doors.get(key) || []), k]); continue; }
+          if (open(...q)) { seen.add(key); todo.push(q); }
+        }
+      }
+      if (seen.size <= 400) for (const c of seen) if (!inside.has(c)) inside.set(c, k); // a closed room, not the whole floor
+    }
     path.forEach((p, i) => {
       for (const k of m.marks) if (k.level === l && k.id !== from && Math.abs(k.at[0] - p[0]) + Math.abs(k.at[1] - p[1]) <= 2) add(nameOf(k), i, k.kind || 'sign');
       const o = own.get(String(p));
       if (o && o !== from) add(nameOf(zoneOf(m, o)), i, zoneOf(m, o)?.class || 'room');
+      const k = inside.get(String(p));
+      if (k) add(nameOf(k), i, 'room'); // walked into
+      for (const [dx, dy] of [[0, 0], ...dirs]) for (const d of doors.get(String([p[0] + dx, p[1] + dy])) || []) add(nameOf(d), i, 'door'); // its door passed
     });
     return out.sort((a, b) => a.i - b.i);
   }

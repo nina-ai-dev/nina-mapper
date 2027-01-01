@@ -77,6 +77,17 @@ test("a turn not on the way is told, not forced", () => {
   assert.ok(f.where().s < 4);
 });
 
+test("the stride learnt on one floor goes on to the next", () => {
+  const two = { to: "Boardroom", legs: [route.legs[0], { floor: "f1", path: path.slice(0, 12), refs: [] }] };
+  const f = new Follower(two);
+  walk(f, 0.5);
+  const learnt = f.stride;
+  assert.ok(learnt < 0.62, `learnt ${learnt}`);
+  f.nextLeg();
+  for (let k = 0; k < 10; k++) f.steps(1);
+  assert.ok(Math.abs(f.where().s - 10 * learnt) < 0.3, `next floor: ${f.where().s} for ten steps of ${learnt}`);
+});
+
 test("arrived at the end", () => {
   const f = new Follower(route);
   f.see("Cedar");
