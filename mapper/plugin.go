@@ -335,11 +335,36 @@ func (g *G) answer(kind string, b []byte) (int, []byte) {
 	return 200, b
 }
 
-func fail(err error) []byte { return obj("error", err.Error()) }
+// fail, plain: a card's error in plain words (plain), the error itself in her log first.
+func (g *G) fail(err error) []byte { return obj("error", g.plain(err)) }
+func (g *G) plain(err error) string {
+	if p := plain(err); p != err.Error() {
+		g.say(err.Error())
+		return p
+	}
+	return err.Error()
+}
+
+// plain: what her card says of an error, in the person's words; the error itself goes to her log (say). The user,
+// 2027-01-01: "dial tcp [2001:…]:443: network is unreachable" and Google's invalid_grant on her Settings page.
+func plain(err error) string {
+	m := err.Error()
+	low := strings.ToLower(m)
+	switch {
+	case strings.Contains(low, "invalid_grant"), strings.Contains(low, "consent_required"), strings.Contains(low, "sign in again"),
+		strings.Contains(low, "no google sign-in"), strings.Contains(low, "holds no google sign-in"):
+		return "Nina's Google sign-in needs renewing: sign in again in her Settings (Google), and this card asks again."
+	case strings.Contains(low, "dial tcp"), strings.Contains(low, "unreachable"), strings.Contains(low, "no such host"),
+		strings.Contains(low, "i/o timeout"), strings.Contains(low, "connection refused"), strings.Contains(low, "connection reset"),
+		strings.Contains(low, "deadline exceeded"), strings.Contains(low, "tls handshake"):
+		return "Google Drive can't be reached just now (is the internet on?). Nina tries again the next time this card opens."
+	}
+	return m
+}
 
 func (g *G) state() []byte {
 	if err := g.load(); err != nil {
-		return fail(err)
+		return g.fail(err)
 	}
 	p := g.published()
 	return obj("site", p.s("site"), "from", p.s("from"), "saved", p.s("saved"), "places=", strconv.Itoa(len(g.places())))
@@ -348,7 +373,7 @@ func (g *G) state() []byte {
 // plan: what her page shows before anyone asks the way: the places Nina knows and the floors their routes cross.
 func (g *G) plan() []byte {
 	if err := g.load(); err != nil {
-		return fail(err)
+		return g.fail(err)
 	}
 	p := g.published()
 	places := []byte{'['}
@@ -382,14 +407,14 @@ func (g *G) plan() []byte {
 func (g *G) open() []byte {
 	site, err := g.read(siteMark)
 	if err != nil {
-		return fail(err)
+		return g.fail(err)
 	}
 	if site == nil {
 		return obj("error", "no office map saved to Nina yet")
 	}
 	routes, err := g.read(routesMark)
 	if err != nil {
-		return fail(err)
+		return g.fail(err)
 	}
 	if routes == nil {
 		routes = []byte("null")
@@ -407,17 +432,17 @@ func (g *G) saveSite(body []byte) []byte {
 	}
 	old, err := g.read(siteMark)
 	if err != nil {
-		return obj("what", "site", "error", err.Error())
+		return obj("what", "site", "error", g.plain(err))
 	}
 	merged, m, err := g.merge(old, body)
 	if err != nil {
-		return obj("what", "site", "error", err.Error())
+		return obj("what", "site", "error", g.plain(err))
 	}
 	if len(merged) > maxDoc {
 		return obj("what", "site", "error", "the site with the buildings Nina keeps is larger than she keeps ("+strconv.Itoa(maxDoc>>10)+" KB)")
 	}
 	if err := g.keep(siteMark, d.s("name")+" (site).json", merged); err != nil {
-		return obj("what", "site", "error", err.Error())
+		return obj("what", "site", "error", g.plain(err))
 	}
 	g.say("the office map's site file kept in her Drive: " + strconv.Itoa(len(m.added)) + " buildings added, " +
 		strconv.Itoa(len(m.replaced)) + " replaced, " + strconv.Itoa(len(m.kept)) + " kept")
@@ -530,7 +555,7 @@ func (g *G) saveRoutes(body []byte) []byte {
 		}
 	}
 	if err := g.keep(routesMark, d.s("site")+" (directions).json", body); err != nil {
-		return obj("what", "routes", "error", err.Error())
+		return obj("what", "routes", "error", g.plain(err))
 	}
 	g.routes, g.readAt = append([]byte(nil), body...), time.Now()
 	g.say("the office map's directions kept in her Drive: " + strconv.Itoa(len(g.places())) + " places")
